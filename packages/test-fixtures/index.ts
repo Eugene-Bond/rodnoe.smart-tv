@@ -263,6 +263,17 @@ export function createMockProvider(
             .filter((channel) => input.channelIds.includes(channel.id))
             .flatMap((channel) => schedule(channel, input.start, input.end));
     },
+    async genres(signal) {
+      check(signal);
+      if (scenario === "empty") return [];
+      return [
+        ...new Set(
+          content
+            .map((item) => item.genre)
+            .filter((value): value is string => Boolean(value)),
+        ),
+      ].map((title) => ({ id: title, title }));
+    },
     async catalogue(input, signal) {
       check(signal);
       if (scenario === "empty") return { items: [] };
@@ -273,10 +284,13 @@ export function createMockProvider(
       const items = content.filter(
         (item) =>
           (!input.kind || item.kind === input.kind) &&
+          (!input.genreId || item.genre === input.genreId) &&
           (!subset || subset.includes(item.id)) &&
           (subset || !["season", "episode"].includes(item.kind)) &&
           (!search || item.title.toLocaleLowerCase().includes(search)),
       );
+      if (input.sort === "title")
+        items.sort((first, second) => first.title.localeCompare(second.title));
       const page = input.page ?? 1;
       return {
         items: items.slice((page - 1) * 24, page * 24),

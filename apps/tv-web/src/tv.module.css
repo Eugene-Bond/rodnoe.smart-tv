@@ -857,3 +857,66 @@
     scroll-behavior: auto !important;
   }
 }
+
+.heroPoster {
+  position: absolute;
+  z-index: -2;
+  top: 2rem;
+  bottom: 3rem;
+  right: var(--gutter);
+  width: 32%;
+  overflow: hidden;
+  border-radius: 0.9rem;
+}
+.heroPoster .art {
+  background: transparent;
+}
+.heroPoster img {
+  object-fit: contain;
+  object-position: right center;
+}
+.heroPoster .artFallback {
+  display: none;
+}
+.posterCard .cardMedia {
+  aspect-ratio: 2 / 3;
+}
+.posterCard .cardMedia::before {
+  padding-top: 150%;
+}
+.posterRow {
+  grid-template-columns: repeat(6, minmax(9rem, 1fr));
+  grid-auto-columns: minmax(9rem, 1fr);
+}
+.posterGrid {
+  grid-template-columns: repeat(auto-fill, minmax(10.75rem, 1fr));
+}
+.catalogueFilters {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0 -0.5rem 1rem;
+}
+.catalogueFilters .field {
+  min-width: 10rem;
+  max-width: 18rem;
+  margin: 0 0.5rem 0.6rem;
+}
+@media (min-width: 1550px) {
+  .posterGrid {
+    grid-template-columns: repeat(7, minmax(0, 1fr));
+  }
+}
+@media (max-width: 760px) {
+  .heroPoster {
+    opacity: 0.5;
+    width: 48%;
+    right: 0;
+  }
+  .posterGrid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  .posterRow {
+    grid-template-columns: repeat(3, minmax(8rem, 1fr));
+    grid-auto-columns: minmax(8rem, 1fr);
+  }
+}

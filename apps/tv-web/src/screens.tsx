@@ -11,6 +11,7 @@ import {
   HOUR,
   formatTime,
   type Account,
+  type CatalogueSort,
   type Channel,
   type Content,
   type ContentKind,
@@ -76,19 +77,33 @@ export function Home({
     queryFn: ({ signal }) => provider.catalogue({ kind: "movie" }, signal),
     staleTime: 4 * 60_000,
   });
+  const series = useQuery({
+    queryKey: ["catalogue", "home-series"],
+    queryFn: ({ signal }) => provider.catalogue({ kind: "series" }, signal),
+    staleTime: 4 * 60_000,
+  });
   const progress = useApp((state) => state.library.progress);
   const goto = useApp((state) => state.goto);
+  const features =
+    catalogue.data?.items.filter((item) => !item.protected) ?? [];
   const feature =
-    catalogue.data?.items.find((item) => item.backdrop) ??
-    catalogue.data?.items[0];
+    features.find((item) => item.backdrop) ??
+    features.find((item) => item.image) ??
+    features[0];
   return (
     <>
       {feature ? (
         <section className={styles.hero} aria-label={feature.title}>
-          <Artwork
-            item={{ ...feature, image: feature.backdrop ?? feature.image }}
-            eager
-          />
+          {feature.backdrop || feature.fixtureArt !== undefined ? (
+            <Artwork
+              item={{ ...feature, image: feature.backdrop ?? feature.image }}
+              eager
+            />
+          ) : feature.image ? (
+            <div className={styles.heroPoster}>
+              <Artwork item={feature} eager />
+            </div>
+          ) : null}
           <div className={styles.heroFade} />
           <div className={styles.heroCopy}>
             <p className={styles.eyebrow}>
@@ -213,7 +228,7 @@ export function Home({
           </Row>
         )}
         {catalogue.data && catalogue.data.items.length > 1 && (
-          <Row title={t("latest")}>
+          <Row title={t("latest")} posters>
             {catalogue.data.items
               .filter((item) => item.id !== feature?.id)
               .slice(0, 10)
@@ -221,10 +236,24 @@ export function Home({
                 <ContentCard
                   key={item.id}
                   id={`home-content-${item.id}`}
+                  poster
                   item={item}
                   onClick={() => openDetails(item, `home-content-${item.id}`)}
                 />
               ))}
+          </Row>
+        )}
+        {!!series.data?.items.length && (
+          <Row title={t("series")} posters>
+            {series.data.items.slice(0, 10).map((item) => (
+              <ContentCard
+                key={item.id}
+                id={`home-series-${item.id}`}
+                item={item}
+                poster
+                onClick={() => openDetails(item, `home-series-${item.id}`)}
+              />
+            ))}
           </Row>
         )}
       </div>
@@ -573,11 +602,29 @@ export function Catalogue({
   listedIds?: string[];
 }) {
   const { t } = useTranslation();
+  const browse =
+    section === "movies" || section === "series" || section === "collections";
+  const [genreId, setGenreId] = useState("");
+  const [sort, setSort] = useState<CatalogueSort>("recent");
+  const genres = useQuery({
+    queryKey: ["catalogue-genres"],
+    enabled: browse,
+    queryFn: ({ signal }) => provider.genres(signal),
+    staleTime: 30 * 60_000,
+  });
   const query = useInfiniteQuery({
-    queryKey: ["catalogue", kind, parentId, search, listedIds],
+    queryKey: ["catalogue", kind, parentId, search, listedIds, genreId, sort],
     queryFn: ({ signal, pageParam }) =>
       provider.catalogue(
-        { kind, parentId, search, ids: listedIds, page: pageParam },
+        {
+          kind,
+          parentId,
+          search,
+          ids: listedIds,
+          page: pageParam,
+          genreId: genreId || undefined,
+          sort,
+        },
         signal,
       ),
     initialPageParam: 1,
@@ -595,6 +642,45 @@ export function Catalogue({
   return (
     <div className={section ? styles.page : undefined}>
       {section && <h1>{t(section)}</h1>}
+      {browse && (
+        <div className={styles.catalogueFilters}>
+          {!!genres.data?.length && (
+            <label className={styles.field}>
+              {t("genre")}
+              <FocusSelect
+                focusId={`${id}-genre`}
+                value={genreId}
+                onChange={(event) => setGenreId(event.target.value)}
+              >
+                <option value="">{t("allGenres")}</option>
+                {genres.data
+                  .slice()
+                  .sort((first, second) =>
+                    first.title.localeCompare(second.title),
+                  )
+                  .map((genre) => (
+                    <option key={genre.id} value={genre.id}>
+                      {genre.title}
+                    </option>
+                  ))}
+              </FocusSelect>
+            </label>
+          )}
+          <label className={styles.field}>
+            {t("sort")}
+            <FocusSelect
+              focusId={`${id}-sort`}
+              value={sort}
+              onChange={(event) =>
+                setSort(event.target.value === "title" ? "title" : "recent")
+              }
+            >
+              <option value="recent">{t("recentFirst")}</option>
+              <option value="title">{t("titleOrder")}</option>
+            </FocusSelect>
+          </label>
+        </div>
+      )}
       {query.isLoading || query.error || !items.length ? (
         <Status
           loading={query.isLoading}
@@ -602,11 +688,12 @@ export function Catalogue({
           retry={query.error ? () => void query.refetch() : undefined}
         />
       ) : (
-        <div className={styles.grid}>
+        <div className={`${styles.grid} ${browse ? styles.posterGrid : ""}`}>
           {items.map((item) => (
             <ContentCard
               key={item.id}
               item={item}
+              poster={browse}
               id={`${id}-${item.id}`}
               onClick={() => openDetails(item, `${id}-${item.id}`)}
             />

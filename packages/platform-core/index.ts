@@ -18,6 +18,7 @@ const progressSchema = z.object({
     backdrop: z.string().optional(),
     genre: z.string().optional(),
     year: z.number().optional(),
+    runtimeSeconds: z.number().positive().optional(),
     fixtureArt: z.number().optional(),
     protected: z.boolean().optional(),
   }),

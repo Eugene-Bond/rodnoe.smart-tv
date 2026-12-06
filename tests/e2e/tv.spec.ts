@@ -146,3 +146,27 @@ test("fixture empty, network and protected states", async ({ page }) => {
   await page.getByRole("button", { name: "Unlock" }).click();
   await waitForVideo(page);
 });
+
+test("movie genres and ordering survive a details visit", async ({ page }) => {
+  await page.goto("/");
+  await nav(page, "Movies").click();
+  await page.getByLabel("Genre").selectOption("Documentary");
+  await page.getByLabel("Sort by").selectOption("title");
+  const lighthouse = page.getByRole("button", {
+    name: /Lighthouse at the Edge/,
+  });
+  const summit = page.getByRole("button", { name: /Where the Earth Rises/ });
+  await expect(lighthouse).toBeVisible();
+  await expect(summit).toBeVisible();
+  await expect(
+    page.getByRole("button", { name: /Under the Break/ }),
+  ).toHaveCount(0);
+  await summit.click();
+  await expect(
+    page.getByRole("heading", { name: "Where the Earth Rises" }),
+  ).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByLabel("Genre")).toHaveValue("Documentary");
+  await expect(page.getByLabel("Sort by")).toHaveValue("title");
+  await expect(summit).toBeFocused();
+});

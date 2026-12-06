@@ -49,15 +49,25 @@ export interface Content {
   backdrop?: string;
   genre?: string;
   year?: number;
+  runtimeSeconds?: number;
   protected?: boolean;
   fixtureArt?: number;
 }
+
+export interface Genre {
+  id: string;
+  title: string;
+}
+
+export type CatalogueSort = "recent" | "title";
 
 export interface CatalogueQuery {
   kind?: ContentKind;
   parentId?: string;
   ids?: string[];
   search?: string;
+  genreId?: string;
+  sort?: CatalogueSort;
   page?: number;
 }
 
@@ -100,6 +110,7 @@ export interface Provider {
   logout(): Promise<void>;
   channels(signal?: AbortSignal): Promise<ChannelCatalogue>;
   guide(input: GuideQuery, signal?: AbortSignal): Promise<Program[]>;
+  genres(signal?: AbortSignal): Promise<Genre[]>;
   catalogue(
     input: CatalogueQuery,
     signal?: AbortSignal,

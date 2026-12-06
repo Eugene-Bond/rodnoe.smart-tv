@@ -165,6 +165,7 @@ function content(raw: unknown): Content[] {
   const source = parsed.data;
   const title = string(source.title);
   if (!title) return [];
+  const runtime = number(source.time);
   return [
     {
       id: source.id,
@@ -173,6 +174,7 @@ function content(raw: unknown): Content[] {
       description: string(source.description),
       image: artworkUrl(source.pic),
       year: number(source.year),
+      runtimeSeconds: runtime && runtime > 0 ? runtime : undefined,
       genre: string(source.genre),
       protected: flag(source.protected),
     },
@@ -262,6 +264,16 @@ export function createRodnoeProvider(
         });
       });
     },
+    async genres(signal) {
+      const response = await session.call("get_genre_movie", {}, signal);
+      if (response.groups === undefined)
+        throw new ProviderError("invalidResponse");
+      return list(response.groups).flatMap((raw) => {
+        const parsed = itemSchema.safeParse(raw);
+        const title = parsed.success && string(parsed.data.title);
+        return parsed.success && title ? [{ id: parsed.data.id, title }] : [];
+      });
+    },
     async catalogue(input: CatalogueQuery, signal) {
       const limit = 24;
       const page = Math.max(1, Math.min(1000, Math.floor(input.page ?? 1)));
@@ -273,6 +285,11 @@ export function createRodnoeProvider(
       const type = input.kind && types[input.kind];
       if (type) fields.type = type;
       if (input.parentId) fields.parent = input.parentId;
+      if (input.genreId) fields.genre = input.genreId;
+      if (input.sort === "title") {
+        fields.sort = "name";
+        fields.order = "1";
+      }
       if (input.ids?.length) fields.idlist = input.ids.slice(0, 100).join(",");
       if (input.search) {
         const word = Array.from(input.search.trim()).slice(0, 50).join("");

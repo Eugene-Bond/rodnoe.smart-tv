@@ -84,7 +84,14 @@ export function Details({
       <div className={styles.detailCopy}>
         <h1>{item.title}</h1>
         <p className={styles.muted}>
-          {[item.year, item.genre].filter(Boolean).join(" · ")}
+          {[
+            item.year,
+            item.genre,
+            item.runtimeSeconds &&
+              t("runtime", { minutes: Math.round(item.runtimeSeconds / 60) }),
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
         <p>{item.description ?? t("noDescription")}</p>
         <div className={styles.actions}>

@@ -185,16 +185,18 @@ export function ContentCard({
   id,
   onClick,
   progress,
+  poster,
 }: {
   item: Content;
   id: string;
   onClick: () => void;
   progress?: number;
+  poster?: boolean;
 }) {
   return (
     <FocusButton
       focusId={id}
-      className={styles.card}
+      className={`${styles.card} ${poster ? styles.posterCard : ""}`}
       onClick={onClick}
       data-item={item.id}
     >
@@ -275,11 +277,13 @@ export function Row({
   children,
   extra,
   live,
+  posters,
 }: {
   title: string;
   children: ReactNode;
   extra?: ReactNode;
   live?: boolean;
+  posters?: boolean;
 }) {
   return (
     <section className={styles.shelf} aria-label={title}>
@@ -290,7 +294,10 @@ export function Row({
         </h2>
         {extra}
       </div>
-      <div className={styles.row} data-row>
+      <div
+        className={`${styles.row} ${posters ? styles.posterRow : ""}`}
+        data-row
+      >
         {children}
       </div>
     </section>
