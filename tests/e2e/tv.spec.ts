@@ -82,6 +82,27 @@ test("live favorites, channel switching and archive playback", async ({
     .first();
   await program.click();
   await waitForVideo(page);
+  const seek = page.getByRole("slider", { name: "Seek position" });
+  const bar = await seek.boundingBox();
+  expect(bar).not.toBeNull();
+  await seek.click({ position: { x: bar!.width / 3, y: bar!.height / 2 } });
+  await page.keyboard.press("Escape");
+  await expect(program).toBeFocused();
+  await program.click();
+  await waitForVideo(page);
+  expect(
+    await page
+      .locator("video")
+      .evaluate((video) => (video as HTMLVideoElement).currentTime),
+  ).toBeGreaterThan(2);
+  const selectedChannel = await page
+    .locator('[data-focus-id="archive-picker"] option:checked')
+    .textContent();
+  await page.getByRole("button", { name: "Watch live" }).click();
+  await waitForVideo(page);
+  await expect(
+    page.getByRole("heading", { name: selectedChannel!, exact: true }),
+  ).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(program).toBeFocused();
 });
@@ -109,6 +130,11 @@ test("the guide browses dates and opens live or upcoming programme details", asy
   await waitForVideo(page);
   await page.keyboard.press("Escape");
   await expect(watch).toBeFocused();
+  const beginning = page.getByRole("button", { name: "Watch from beginning" });
+  await beginning.click();
+  await waitForVideo(page);
+  await page.keyboard.press("Escape");
+  await expect(beginning).toBeFocused();
   await page.keyboard.press("Escape");
   await expect(live).toBeFocused();
 

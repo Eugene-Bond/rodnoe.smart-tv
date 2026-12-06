@@ -30,7 +30,7 @@ import {
 } from "./components";
 import { androidPlayer, isAndroidNative } from "./native";
 import { Catalogue, channelsKey, favoritesKey } from "./screens";
-import { useApp, type Playback } from "./state";
+import { livePlayback, useApp, type Playback } from "./state";
 import {
   chooseTrack,
   emptyTracks,
@@ -503,7 +503,7 @@ export function PlayerScreen({
   const queryClient = useQueryClient();
   const allChannels = useQuery({
     queryKey: channelsKey,
-    enabled: current.request.kind === "live",
+    enabled: current.request.kind !== "vod",
     queryFn: ({ signal }) => provider.channels(signal),
     staleTime: 45_000,
   });
@@ -543,6 +543,11 @@ export function PlayerScreen({
     return () => controller.abort();
   }, [current, submitted, requestKey, provider]);
 
+  const changePlayback = (next: Playback) => {
+    setSubmitted("");
+    setPin("");
+    setCurrent(next);
+  };
   const switchChannel = (offset: number) => {
     const channels = allChannels.data?.channels ?? [];
     if (channels.length < 2) return;
@@ -550,20 +555,14 @@ export function PlayerScreen({
       (channel) => channel.id === current.request.id,
     );
     const next = channels[(index + offset + channels.length) % channels.length];
-    if (!next) return;
-    setSubmitted("");
-    setPin("");
-    setCurrent({
-      content: {
-        id: next.id,
-        kind: "other",
-        title: next.title,
-        image: next.image,
-        fixtureArt: next.fixtureArt,
-      },
-      request: { kind: "live", id: next.id },
-    });
+    if (next) changePlayback(livePlayback(next));
   };
+  const archiveChannel =
+    current.request.kind === "archive"
+      ? allChannels.data?.channels.find(
+          (channel) => channel.id === current.request.id,
+        )
+      : undefined;
 
   const parental =
     result.error instanceof ProviderError && result.error.code === "parental";
@@ -633,6 +632,17 @@ export function PlayerScreen({
           {t("back")}
         </Action>
         <h1>{current.content.title}</h1>
+        {archiveChannel && (
+          <Action
+            focusId="player-return-live"
+            onClick={() => {
+              changePlayback(livePlayback(archiveChannel));
+              focusElement("player-back");
+            }}
+          >
+            {t("watchLive")}
+          </Action>
+        )}
         {current.request.kind === "live" && (
           <div className={styles.actions}>
             <Action

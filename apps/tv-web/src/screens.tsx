@@ -14,6 +14,7 @@ import {
 } from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
+import type { Library } from "../../../packages/platform-core";
 import {
   HOUR,
   formatTime,
@@ -36,7 +37,7 @@ import {
   Row,
   Status,
 } from "./components";
-import { useApp, type Section } from "./state";
+import { livePlayback, useApp, type Section } from "./state";
 import styles from "./tv.module.css";
 
 export const channelsKey = ["channels"] as const;
@@ -44,22 +45,9 @@ export const favoritesKey = ["favorites", "channel"] as const;
 const mediaContext = { genre: "Live TV", kind: "other" } as const;
 
 function openChannel(channel: Channel, focus: string) {
-  useApp.getState().open(
-    {
-      kind: "play",
-      playback: {
-        content: {
-          ...mediaContext,
-          id: channel.id,
-          title: channel.title,
-          image: channel.image,
-          fixtureArt: channel.fixtureArt,
-        },
-        request: { kind: "live", id: channel.id },
-      },
-    },
-    focus,
-  );
+  useApp
+    .getState()
+    .open({ kind: "play", playback: livePlayback(channel) }, focus);
 }
 
 function openDetails(item: Content, focus: string) {
@@ -344,8 +332,18 @@ export function Live({ provider }: { provider: Provider }) {
   );
 }
 
+function archivePosition(library: Library, program: Program) {
+  return library.progress.find(
+    (entry) =>
+      entry.request.kind === "archive" &&
+      entry.request.id === program.channelId &&
+      entry.request.start === program.start,
+  )?.position;
+}
+
 function openArchive(program: Program, channel: Channel, focus: string) {
-  useApp.getState().open(
+  const { open, library } = useApp.getState();
+  open(
     {
       kind: "play",
       playback: {
@@ -358,6 +356,7 @@ function openArchive(program: Program, channel: Channel, focus: string) {
           fixtureArt: channel.fixtureArt,
         },
         request: { kind: "archive", id: channel.id, start: program.start },
+        resume: archivePosition(library, program),
       },
     },
     focus,
@@ -374,7 +373,8 @@ export function Programme({
   const { t, i18n } = useTranslation();
   const now = Date.now();
   const live = program.start <= now && program.end > now;
-  const replay = program.archive && program.end <= now;
+  const replay = program.archive && program.start < now;
+  const resume = useApp((state) => archivePosition(state.library, program));
   const date = formatGuideDate(program.start, i18n.language);
   const start = formatTime(program.start, i18n.language);
   const end = formatTime(program.end, i18n.language);
@@ -410,11 +410,11 @@ export function Programme({
           {replay && (
             <Action
               focusId="program-replay"
-              tone="primary"
+              tone={live ? undefined : "primary"}
               onClick={() => openArchive(program, channel, "program-replay")}
             >
               <Play size={19} fill="currentColor" />
-              {t("replay")}
+              {t(resume ? "resume" : live ? "watchFromBeginning" : "replay")}
             </Action>
           )}
         </div>

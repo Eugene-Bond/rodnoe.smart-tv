@@ -29,6 +29,21 @@ export type Playback = {
   content: Content;
   resume?: number;
 };
+
+export function livePlayback(channel: Channel): Playback {
+  return {
+    content: {
+      kind: "other",
+      genre: "Live TV",
+      id: channel.id,
+      title: channel.title,
+      image: channel.image,
+      fixtureArt: channel.fixtureArt,
+    },
+    request: { kind: "live", id: channel.id },
+  };
+}
+
 type Overlay =
   | { kind: "details"; item: Content }
   | { kind: "program"; program: Program; channel: Channel }
