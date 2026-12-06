@@ -7,8 +7,10 @@ import {
 } from "../../../packages/platform-core";
 import type {
   Account,
+  Channel,
   Content,
   PlaybackRequest,
+  Program,
 } from "../../../packages/provider-core";
 
 export type Section =
@@ -28,7 +30,14 @@ export type Playback = {
   resume?: number;
 };
 type Overlay =
-  { kind: "details"; item: Content } | { kind: "play"; playback: Playback };
+  | { kind: "details"; item: Content }
+  | { kind: "program"; program: Program; channel: Channel }
+  | { kind: "play"; playback: Playback };
+const overlayFocus = {
+  details: "detail-back",
+  program: "program-back",
+  play: "player-back",
+};
 export interface View {
   overlay: Overlay;
   returnFocus: string;
@@ -63,7 +72,7 @@ export const useApp = create<State>((set, get) => {
     open: (overlay, returnFocus) =>
       set((state) => ({
         overlays: [...state.overlays, { overlay, returnFocus }],
-        focus: overlay.kind === "details" ? "detail-back" : "player-back",
+        focus: overlayFocus[overlay.kind],
       })),
     back: () =>
       set((state) => {

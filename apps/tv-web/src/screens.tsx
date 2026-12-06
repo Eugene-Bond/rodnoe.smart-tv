@@ -4,7 +4,14 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { ChevronLeft, ChevronRight, Clock3, Info, Play } from "lucide-react";
+import {
+  ArrowLeft,
+  ChevronLeft,
+  ChevronRight,
+  Clock3,
+  Info,
+  Play,
+} from "lucide-react";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -337,13 +344,7 @@ export function Live({ provider }: { provider: Provider }) {
   );
 }
 
-function selectProgram(program: Program, channel: Channel, focus: string) {
-  const live = program.start <= Date.now() && program.end > Date.now();
-  if (live) {
-    openChannel(channel, focus);
-    return;
-  }
-  if (!program.archive || program.start > Date.now()) return;
+function openArchive(program: Program, channel: Channel, focus: string) {
   useApp.getState().open(
     {
       kind: "play",
@@ -361,6 +362,79 @@ function selectProgram(program: Program, channel: Channel, focus: string) {
     },
     focus,
   );
+}
+
+export function Programme({
+  program,
+  channel,
+}: {
+  program: Program;
+  channel: Channel;
+}) {
+  const { t, i18n } = useTranslation();
+  const now = Date.now();
+  const live = program.start <= now && program.end > now;
+  const replay = program.archive && program.end <= now;
+  const date = formatGuideDate(program.start, i18n.language);
+  const start = formatTime(program.start, i18n.language);
+  const end = formatTime(program.end, i18n.language);
+  return (
+    <main className={styles.detail}>
+      <Action
+        focusId="program-back"
+        tone="plain"
+        onClick={useApp.getState().back}
+      >
+        <ArrowLeft size={20} />
+        {t("back")}
+      </Action>
+      <div className={styles.detailCopy}>
+        <p className={styles.muted}>{channel.title}</p>
+        <h1>{program.title}</h1>
+        <p className={styles.muted}>
+          {date} · {start}–{end}
+          {live && ` · ${t("liveNow")}`}
+        </p>
+        <p>{program.description ?? t("noDescription")}</p>
+        <div className={styles.actions}>
+          {live && (
+            <Action
+              focusId="program-live"
+              tone="primary"
+              onClick={() => openChannel(channel, "program-live")}
+            >
+              <Play size={19} fill="currentColor" />
+              {t("watchLive")}
+            </Action>
+          )}
+          {replay && (
+            <Action
+              focusId="program-replay"
+              tone="primary"
+              onClick={() => openArchive(program, channel, "program-replay")}
+            >
+              <Play size={19} fill="currentColor" />
+              {t("replay")}
+            </Action>
+          )}
+        </div>
+      </div>
+    </main>
+  );
+}
+
+function formatGuideDate(start: number, language: string) {
+  return new Intl.DateTimeFormat(language, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(start);
+}
+
+function shiftGuideDate(start: number, days: number) {
+  const date = new Date(start);
+  date.setDate(date.getDate() + days);
+  return date.getTime();
 }
 
 export function Guide({
@@ -411,11 +485,7 @@ export function Guide({
       ),
     staleTime: 60_000,
   });
-  const date = new Intl.DateTimeFormat(i18n.language, {
-    weekday: "long",
-    month: "long",
-    day: "numeric",
-  }).format(windowStart);
+  const date = formatGuideDate(windowStart, i18n.language);
   return (
     <div className={styles.page}>
       <h1>{t(archive ? "archive" : "guide")}</h1>
@@ -436,6 +506,12 @@ export function Guide({
             </FocusSelect>
           </label>
         )}
+        <Action
+          focusId="guide-previous-day"
+          onClick={() => setWindowStart((start) => shiftGuideDate(start, -1))}
+        >
+          {t("previousDay")}
+        </Action>
         <Action
           focusId="guide-earlier"
           onClick={() => setWindowStart((start) => start - windowSize * HOUR)}
@@ -462,8 +538,16 @@ export function Guide({
           {t("later")}
           <ChevronRight size={18} />
         </Action>
+        <Action
+          focusId="guide-next-day"
+          onClick={() => setWindowStart((start) => shiftGuideDate(start, 1))}
+        >
+          {t("nextDay")}
+        </Action>
       </div>
-      <h2 className={styles.dateLabel}>{date}</h2>
+      <h2 className={styles.dateLabel} aria-live="polite">
+        {date}
+      </h2>
       {channels.error || schedule.error ? (
         <Status
           error={channels.error ?? schedule.error}
@@ -540,8 +624,19 @@ export function Guide({
                               ? undefined
                               : { left: `${left}%`, width: `${width}%` }
                           }
-                          onClick={() => selectProgram(program, channel, id)}
-                          aria-disabled={!playable}
+                          onClick={() => {
+                            if (!archive)
+                              useApp
+                                .getState()
+                                .open(
+                                  { kind: "program", program, channel },
+                                  id,
+                                );
+                            else if (live) openChannel(channel, id);
+                            else if (playable)
+                              openArchive(program, channel, id);
+                          }}
+                          aria-disabled={archive && !playable}
                           title={program.description}
                         >
                           <small>

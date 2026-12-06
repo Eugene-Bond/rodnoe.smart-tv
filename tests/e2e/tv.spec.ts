@@ -86,6 +86,44 @@ test("live favorites, channel switching and archive playback", async ({
   await expect(program).toBeFocused();
 });
 
+test("the guide browses dates and opens live or upcoming programme details", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await nav(page, "TV Guide").click();
+  const date = page.getByRole("heading", { level: 2 });
+  const initialDate = await date.textContent();
+  await page.getByRole("button", { name: "Previous day" }).click();
+  await expect(date).not.toHaveText(initialDate!);
+  await page.getByRole("button", { name: "Next day" }).click();
+  await expect(date).toHaveText(initialDate!);
+
+  const live = page.getByRole("button", { name: /Live now/ }).first();
+  await live.click();
+  await expect(page.getByRole("button", { name: "Back" })).toBeFocused();
+  await expect(
+    page.getByText("An hour of original documentary", { exact: false }),
+  ).toBeVisible();
+  const watch = page.getByRole("button", { name: "Watch live" });
+  await watch.click();
+  await waitForVideo(page);
+  await page.keyboard.press("Escape");
+  await expect(watch).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(live).toBeFocused();
+
+  await page.getByRole("button", { name: "Next day" }).click();
+  const upcoming = page.locator('[data-focus-id^="program-"]').first();
+  await upcoming.click();
+  await expect(page.getByRole("button", { name: "Back" })).toBeFocused();
+  await expect(watch).toHaveCount(0);
+  await expect(
+    page.getByRole("button", { name: "Watch from archive" }),
+  ).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(upcoming).toBeFocused();
+});
+
 test("catalogue search, series episodes, resume, watchlist, and demo sign-in", async ({
   page,
 }) => {

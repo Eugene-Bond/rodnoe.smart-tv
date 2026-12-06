@@ -51,6 +51,7 @@ import {
   Home,
   LibraryPage,
   Live,
+  Programme,
   Search,
   Settings,
 } from "./screens";
@@ -385,6 +386,9 @@ function App() {
           item={overlay.item}
           provider={provider}
         />
+      )}
+      {overlay?.kind === "program" && (
+        <Programme program={overlay.program} channel={overlay.channel} />
       )}
       {overlay?.kind === "play" && (
         <PlayerScreen playback={overlay.playback} provider={provider} />
