@@ -92,6 +92,8 @@ const en = {
   error_invalidResponse: "The provider returned an unexpected response.",
   error_unsupported:
     "This stream is unavailable in a supported secure format on this device.",
+  error_insecureStream:
+    "Rodnoe.TV supplied an HTTP-only stream for this title. Playback requires an HTTPS stream from the provider.",
   error_provider: "The provider could not complete the request.",
   playbackError: "The video could not play on this device.",
   error_browserNetwork:
@@ -188,6 +190,8 @@ const ru: Record<keyof typeof en, string> = {
   error_invalidResponse: "Неожиданный ответ провайдера.",
   error_unsupported:
     "На этом устройстве нет поддерживаемого безопасного формата для этого потока.",
+  error_insecureStream:
+    "Родное ТВ предоставило для этого материала поток только по HTTP. Для воспроизведения нужен поток по HTTPS.",
   error_provider: "Провайдер не смог выполнить запрос.",
   playbackError: "На этом устройстве не удалось воспроизвести видео.",
   error_browserNetwork:

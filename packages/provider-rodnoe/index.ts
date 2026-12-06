@@ -64,17 +64,29 @@ const number = (value: unknown) =>
 const id = (value: unknown) => string(value) ?? number(value)?.toString();
 const flag = (value: unknown) => value === true || value === 1 || value === "1";
 
-function httpsUrl(value: unknown): string | undefined {
-  if (typeof value !== "string" || !value.trim() || /\s/.test(value.trim()))
-    return undefined;
+const apiOrigin = new URL(API_BASE).origin;
+
+function providerUrl(value: unknown): URL | undefined {
+  const source = string(value);
+  if (!source || /\s/.test(source)) return undefined;
   try {
-    const url = new URL(value.trim(), new URL(API_BASE).origin);
-    if (url.protocol === "https:" && !url.username && !url.password)
-      return url.href;
+    const url = new URL(source, apiOrigin);
+    if (!url.username && !url.password) return url;
   } catch {
-    // URL values can be absent or malformed in individual catalogue entries.
+    // Individual catalogue entries can contain malformed URLs.
   }
   return undefined;
+}
+
+function artworkUrl(value: unknown): string | undefined {
+  const url = providerUrl(value);
+  if (!url) return undefined;
+  if (url.protocol === "http:" && !url.port && !url.search) {
+    url.protocol = "https:";
+    if (url.origin !== apiOrigin || !url.pathname.startsWith("/img/"))
+      return undefined;
+  }
+  return url.protocol === "https:" ? url.href : undefined;
 }
 
 function program(raw: unknown, channelId: string): Program | undefined {
@@ -101,12 +113,12 @@ function channelArtwork(
 ): string | undefined {
   const icon = string(source.icon);
   if (!icon) return undefined;
-  if (icon.includes("/") || icon.includes(".")) return httpsUrl(icon);
+  if (icon.includes("/") || icon.includes(".")) return artworkUrl(icon);
   const pattern = Object.values(icons).find(
     (value) => typeof value === "string" && value.includes("%s"),
   );
   return typeof pattern === "string"
-    ? httpsUrl(pattern.replace("%s", encodeURIComponent(icon)))
+    ? artworkUrl(pattern.replace("%s", encodeURIComponent(icon)))
     : undefined;
 }
 
@@ -159,7 +171,7 @@ function content(raw: unknown): Content[] {
       kind: kinds[String(source.type)] ?? "other",
       title,
       description: string(source.description),
-      image: httpsUrl(source.pic),
+      image: artworkUrl(source.pic),
       year: number(source.year),
       genre: string(source.genre),
       protected: flag(source.protected),
@@ -298,12 +310,14 @@ export function createRodnoeProvider(
         fields,
         signal,
       );
-      const url = httpsUrl(response.url);
+      const url = providerUrl(response.url);
       if (!url)
         throw new ProviderError(response.url ? "unsupported" : "unavailable");
-      const path = new URL(url).pathname.toLowerCase();
+      if (url.protocol === "http:") throw new ProviderError("insecureStream");
+      if (url.protocol !== "https:") throw new ProviderError("unsupported");
+      const path = url.pathname.toLowerCase();
       return {
-        url,
+        url: url.href,
         format:
           request.kind !== "vod" || path.endsWith(".m3u8")
             ? "hls"

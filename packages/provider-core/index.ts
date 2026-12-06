@@ -126,6 +126,7 @@ export type ErrorCode =
   | "rateLimit"
   | "invalidResponse"
   | "unsupported"
+  | "insecureStream"
   | "provider";
 
 export class ProviderError extends Error {

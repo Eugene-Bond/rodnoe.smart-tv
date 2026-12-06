@@ -8,6 +8,7 @@ test("standalone subscriber build calls the official API directly using a sessio
   page,
 }) => {
   const commands: string[] = [];
+  let insecureStreamRequested = false;
   await context.route("**/*", async (route) => {
     const request = route.request();
     const url = request.url();
@@ -15,6 +16,8 @@ test("standalone subscriber build calls the official API directly using a sessio
       await route.continue();
       return;
     }
+    if (url.startsWith("http://legacy-media.example.test/"))
+      insecureStreamRequested = true;
     if (!url.startsWith(endpoint)) {
       await route.abort();
       return;
@@ -39,6 +42,9 @@ test("standalone subscriber build calls the official API directly using a sessio
         groups: [{ id: "movie-1", title: "Subscriber movie", type: "1" }],
       },
       get_channels_tv: { channels: [], groups: [] },
+      get_url_movie: {
+        url: "http://legacy-media.example.test/title?signature=fixture",
+      },
     };
     await route.fulfill({
       headers,
@@ -66,4 +72,10 @@ test("standalone subscriber build calls the official API directly using a sessio
   );
   expect(browserStorage).not.toContain("synthetic-session");
   expect(browserStorage).not.toContain("fixture-only");
+  await page.getByRole("button", { name: "Watch now" }).click();
+  await expect(page.getByRole("alert")).toContainText(
+    "Rodnoe.TV supplied an HTTP-only stream for this title.",
+  );
+  expect(commands).toContain("get_url_movie");
+  expect(insecureStreamRequested).toBe(false);
 });

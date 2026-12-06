@@ -51,7 +51,7 @@ describe("documented Client API", () => {
             id: 8,
             type: "4",
             title: "Episode",
-            pic: "https://media.example.test/poster.png",
+            pic: "http://core.rodnoe.tv/img/movies/fixture.jpg",
           },
           { id: 7 },
           { title: "missing ID" },
@@ -66,7 +66,12 @@ describe("documented Client API", () => {
       kind: "episode",
     });
     expect(result.items).toMatchObject([
-      { id: "8", kind: "episode", title: "Episode" },
+      {
+        id: "8",
+        kind: "episode",
+        title: "Episode",
+        image: "https://core.rodnoe.tv/img/movies/fixture.jpg",
+      },
     ]);
     expect(result.nextPage).toBe(2);
     expect(transport).toHaveBeenLastCalledWith(
@@ -119,7 +124,7 @@ describe("documented Client API", () => {
     ).not.toThrow();
     await expect(
       provider.resolve({ kind: "archive", id: "1", start }),
-    ).rejects.toMatchObject({ code: "unsupported" });
+    ).rejects.toMatchObject({ code: "insecureStream" });
     expect(transport).toHaveBeenLastCalledWith(
       "get_url_tv",
       { cid: "1", vformat: "hls", uts: "1761442200", sid: "session" },
