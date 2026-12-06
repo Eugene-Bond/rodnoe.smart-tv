@@ -21,6 +21,6 @@ The [official Client API v1 portal](https://core.file-teleport.com/doc) document
 
 ## Wire contract
 
-The SDK posts URL-encoded fields to `https://core.file-teleport.com/iptv/api/v1/json/{command}`. Requests use the explicit `sid` field after login. Login sends the documented nested hexadecimal MD5 digest as a password-equivalent secret. The portal recommends POST, while some examples use query strings. The optional login flags are omitted pending validation. `noop` validates a session without extending it according to the portal.
+The [provider streaming guide](https://file-teleport.com/iptv/core/files/API_HLS.pdf) specifies a host per project. For Rodnoe.TV, the SDK posts URL-encoded fields to `https://core.rodnoe.tv/iptv/api/v1/json/{command}`. Requests use the explicit `sid` field after login. Login sends the documented nested hexadecimal MD5 digest as a password-equivalent secret. The portal recommends POST, while some examples use query strings. The optional login flags are omitted pending validation. `noop` validates a session without extending it according to the portal.
 
 Guide responses may use `begin` or `start` in documentation and samples. Archive authorization uses the original UTC timestamp in `uts`. The VOD mapping covers movies, series, seasons, episodes, and collections. Unknown content types are represented as catalogue items with limited actions. Authenticated availability, JSON variants, media hosts, CORS, redirects, file types, and URL lifetime are recorded during the device tests.

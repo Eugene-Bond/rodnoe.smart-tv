@@ -1,6 +1,6 @@
 import { ProviderError } from "../provider-core";
 
-export const API_BASE = "https://core.file-teleport.com/iptv/api/v1/json/";
+export const API_BASE = "https://core.rodnoe.tv/iptv/api/v1/json/";
 
 export const commands = [
   "login",

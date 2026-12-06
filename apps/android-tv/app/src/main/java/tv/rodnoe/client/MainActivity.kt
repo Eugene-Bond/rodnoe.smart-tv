@@ -40,7 +40,7 @@ import java.util.concurrent.TimeUnit
 class MainActivity : ComponentActivity() {
     private companion object {
         const val APP_ORIGIN = "https://appassets.androidplatform.net"
-        const val API_BASE = "https://core.file-teleport.com/iptv/api/v1/json/"
+        const val API_BASE = "https://core.rodnoe.tv/iptv/api/v1/json/"
         const val MAX_RESPONSE = 4L * 1024L * 1024L
         val allowedFields = mapOf(
             "login" to setOf("login", "pass"),

@@ -1,7 +1,7 @@
 import { test, expect } from "@playwright/test";
 
 const frontend = "http://127.0.0.1:4174";
-const endpoint = "https://core.file-teleport.com/iptv/api/v1/json/";
+const endpoint = "https://core.rodnoe.tv/iptv/api/v1/json/";
 
 test("standalone subscriber build calls the official API directly using a session parameter", async ({
   context,
