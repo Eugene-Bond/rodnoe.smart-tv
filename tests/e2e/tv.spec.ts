@@ -170,3 +170,17 @@ test("movie genres and ordering survive a details visit", async ({ page }) => {
   await expect(page.getByLabel("Sort by")).toHaveValue("title");
   await expect(summit).toBeFocused();
 });
+
+test("playback error can resolve a fresh stream", async ({ page }) => {
+  await page.goto("/");
+  await page.getByRole("button", { name: "Watch now" }).click();
+  await waitForVideo(page);
+  await page.locator("video").dispatchEvent("error");
+  await expect(page.getByRole("alert")).toContainText(
+    "The video could not play on this device.",
+  );
+  await page.getByRole("button", { name: "Try again" }).click();
+  await waitForVideo(page);
+  await expect(page.getByRole("alert")).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Back" })).toBeFocused();
+});

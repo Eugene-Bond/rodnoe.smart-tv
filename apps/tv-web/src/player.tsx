@@ -1,3 +1,4 @@
+import type Hls from "hls.js";
 import {
   ArrowLeft,
   ChevronLeft,
@@ -23,12 +24,19 @@ import {
   Action,
   Artwork,
   FocusInput,
+  FocusSelect,
   focusElement,
   Status,
 } from "./components";
 import { androidPlayer, isAndroidNative } from "./native";
 import { Catalogue, channelsKey, favoritesKey } from "./screens";
 import { useApp, type Playback } from "./state";
+import {
+  chooseTrack,
+  emptyTracks,
+  nativeAudioTracks,
+  readTracks,
+} from "./media-tracks";
 import styles from "./tv.module.css";
 
 export function Details({
@@ -141,9 +149,27 @@ export function Details({
   );
 }
 
-function Video({ stream, playback }: { stream: Stream; playback: Playback }) {
+function formatPlaybackTime(value: number) {
+  const seconds = Math.max(0, Math.floor(value));
+  const hours = Math.floor(seconds / 3600);
+  const minutes = Math.floor((seconds % 3600) / 60);
+  return `${hours ? `${hours}:${String(minutes).padStart(2, "0")}` : minutes}:${String(seconds % 60).padStart(2, "0")}`;
+}
+
+function Video({
+  stream,
+  playback,
+  retry,
+}: {
+  stream: Stream;
+  playback: Playback;
+  retry: (position?: number) => void;
+}) {
   const { t } = useTranslation();
   const ref = useRef<HTMLVideoElement>(null);
+  const hlsRef = useRef<Hls | undefined>(undefined);
+  const [tracks, setTracks] = useState(emptyTracks);
+  const [buffering, setBuffering] = useState(true);
   const [paused, setPaused] = useState(true);
   const [muted, setMuted] = useState(stream.url.startsWith("./demo."));
   const [failed, setFailed] = useState(false);
@@ -155,6 +181,13 @@ function Video({ stream, playback }: { stream: Stream; playback: Playback }) {
     let mounted = true;
     let release: (() => void) | undefined;
     let lastSaved = 0;
+    const audio = nativeAudioTracks(video);
+    const trackEvents = ["addtrack", "removetrack", "change"];
+    const refreshTracks = () => setTracks(readTracks(video, hlsRef.current));
+    for (const event of trackEvents) {
+      video.textTracks.addEventListener(event, refreshTracks);
+      audio?.addEventListener(event, refreshTracks);
+    }
     const save = () =>
       useApp
         .getState()
@@ -168,6 +201,7 @@ function Video({ stream, playback }: { stream: Stream; playback: Playback }) {
     };
     const prepare = () => {
       setDuration(Number.isFinite(video.duration) ? video.duration : 0);
+      refreshTracks();
       if (
         Number.isFinite(video.duration) &&
         playback.resume &&
@@ -192,7 +226,7 @@ function Video({ stream, playback }: { stream: Stream; playback: Playback }) {
       video.src =
         isWebOS && stream.url === "./demo.webm" ? "./demo.mp4" : stream.url;
     } else {
-      void import("hls.js/dist/hls.light.mjs")
+      void import("hls.js")
         .then(({ default: Hls }) => {
           if (!mounted) return;
           if (!Hls.isSupported()) {
@@ -200,7 +234,15 @@ function Video({ stream, playback }: { stream: Stream; playback: Playback }) {
             return;
           }
           const hls = new Hls({ maxBufferLength: 30 });
-          release = () => hls.destroy();
+          hlsRef.current = hls;
+          release = () => {
+            hlsRef.current = undefined;
+            hls.destroy();
+          };
+          hls.on(Hls.Events.AUDIO_TRACKS_UPDATED, refreshTracks);
+          hls.on(Hls.Events.AUDIO_TRACK_SWITCHED, refreshTracks);
+          hls.on(Hls.Events.SUBTITLE_TRACKS_UPDATED, refreshTracks);
+          hls.on(Hls.Events.SUBTITLE_TRACK_SWITCH, refreshTracks);
           hls.on(Hls.Events.ERROR, (_, error) => {
             if (error.fatal) setFailed(true);
           });
@@ -219,6 +261,10 @@ function Video({ stream, playback }: { stream: Stream; playback: Playback }) {
       video.removeEventListener("pause", save);
       video.removeEventListener("ended", save);
       window.removeEventListener("pagehide", save);
+      for (const event of trackEvents) {
+        video.textTracks.removeEventListener(event, refreshTracks);
+        audio?.removeEventListener(event, refreshTracks);
+      }
       release?.();
       video.pause();
       video.removeAttribute("src");
@@ -256,13 +302,22 @@ function Video({ stream, playback }: { stream: Stream; playback: Playback }) {
         onPlay={() => setPaused(false)}
         onPause={() => setPaused(true)}
         onError={() => setFailed(true)}
+        onWaiting={() => setBuffering(true)}
+        onPlaying={() => setBuffering(false)}
+        onCanPlay={() => setBuffering(false)}
       />
       {failed && (
         <div className={styles.playerStatus}>
           <Status
             text={t("playbackError")}
             error={new ProviderError("unsupported")}
+            retry={() => retry(ref.current?.currentTime)}
           />
+        </div>
+      )}
+      {buffering && !failed && (
+        <div className={styles.buffering} role="status">
+          {t("buffering")}
         </div>
       )}
       <div className={styles.playerControls}>
@@ -281,20 +336,82 @@ function Video({ stream, playback }: { stream: Stream; playback: Playback }) {
           {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
         </Action>
         {duration > 0 && playback.request.kind !== "live" && (
-          <FocusInput
-            focusId="video-seek"
-            className={styles.seek}
-            type="range"
-            aria-label={t("seek")}
-            min="0"
-            max={duration}
-            value={Math.min(time, duration)}
-            step="0.25"
+          <>
+            <span className={styles.playerTime}>
+              {formatPlaybackTime(time)}
+            </span>
+            <FocusInput
+              focusId="video-seek"
+              className={styles.seek}
+              type="range"
+              aria-label={t("seek")}
+              min="0"
+              max={duration}
+              value={Math.min(time, duration)}
+              step="0.25"
+              onChange={(event) => {
+                if (ref.current)
+                  ref.current.currentTime = Number(event.target.value);
+              }}
+            />
+            <span className={styles.playerTime}>
+              {formatPlaybackTime(duration)}
+            </span>
+          </>
+        )}
+        {tracks.audio.length > 1 && (
+          <FocusSelect
+            focusId="video-audio"
+            aria-label={t("audioTrack")}
+            className={styles.playerTrack}
+            value={tracks.audioId < 0 ? "" : tracks.audioId}
             onChange={(event) => {
-              if (ref.current)
-                ref.current.currentTime = Number(event.target.value);
+              if (!ref.current) return;
+              chooseTrack(
+                ref.current,
+                "audio",
+                Number(event.target.value),
+                hlsRef.current,
+              );
+              setTracks(readTracks(ref.current, hlsRef.current));
             }}
-          />
+          >
+            {tracks.audioId < 0 && (
+              <option value="" disabled>
+                {t("audioTrack")}
+              </option>
+            )}
+            {tracks.audio.map((track) => (
+              <option key={track.id} value={track.id}>
+                {track.label}
+              </option>
+            ))}
+          </FocusSelect>
+        )}
+        {tracks.captions.length > 0 && (
+          <FocusSelect
+            focusId="video-captions"
+            aria-label={t("captions")}
+            className={styles.playerTrack}
+            value={tracks.captionId}
+            onChange={(event) => {
+              if (!ref.current) return;
+              chooseTrack(
+                ref.current,
+                "captions",
+                Number(event.target.value),
+                hlsRef.current,
+              );
+              setTracks(readTracks(ref.current, hlsRef.current));
+            }}
+          >
+            <option value="-1">{t("captionsOff")}</option>
+            {tracks.captions.map((track) => (
+              <option key={track.id} value={track.id}>
+                {track.label}
+              </option>
+            ))}
+          </FocusSelect>
         )}
         {document.fullscreenEnabled && (
           <Action
@@ -318,9 +435,11 @@ function Video({ stream, playback }: { stream: Stream; playback: Playback }) {
 function NativeVideo({
   stream,
   playback,
+  retry,
 }: {
   stream: Stream;
   playback: Playback;
+  retry: () => void;
 }) {
   const [error, setError] = useState<unknown>();
   useEffect(() => {
@@ -350,7 +469,11 @@ function NativeVideo({
   }, [stream, playback]);
   return (
     <div className={styles.playerStatus}>
-      <Status error={error} loading={!error} />
+      <Status
+        error={error}
+        loading={!error}
+        retry={error ? retry : undefined}
+      />
     </div>
   );
 }
@@ -467,6 +590,17 @@ export function PlayerScreen({
   useEffect(() => {
     if (parental) focusElement("pin-input");
   }, [parental]);
+  const retryPlayback = (position?: number) => {
+    if (
+      current.request.kind !== "live" &&
+      position &&
+      Number.isFinite(position)
+    ) {
+      setCurrent((active) => ({ ...active, resume: position }));
+    }
+    setRetry((count) => count + 1);
+    focusElement("player-back");
+  };
   return (
     <main className={styles.player} aria-label={t("player")}>
       {result.stream &&
@@ -475,12 +609,14 @@ export function PlayerScreen({
             key={playbackKey(current.request)}
             stream={result.stream}
             playback={current}
+            retry={retryPlayback}
           />
         ) : (
           <Video
             key={playbackKey(current.request)}
             stream={result.stream}
             playback={current}
+            retry={retryPlayback}
           />
         ))}
       <header className={styles.playerHead}>
@@ -577,14 +713,7 @@ export function PlayerScreen({
             <Status
               error={result.error}
               loading={!result.error}
-              retry={
-                result.error
-                  ? () => {
-                      setRetry((count) => count + 1);
-                      focusElement("player-back");
-                    }
-                  : undefined
-              }
+              retry={result.error ? retryPlayback : undefined}
             />
           )}
         </div>
