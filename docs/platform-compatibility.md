@@ -1,10 +1,10 @@
 # Platform compatibility
 
-| Target                   | Current implementation                                                                                   | Remaining evidence                                                                                                                     |
-| ------------------------ | -------------------------------------------------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------- |
-| Desktop browser          | Static demo and subscriber builds. HTML video, native HLS or HLS.js, keyboard and pointer input.         | Verify production-origin CORS and real-provider playback across shipping Chrome, Edge, Firefox, and Safari.                            |
-| Android TV and Google TV | Kotlin packaging project, trusted local WebView, native provider transport and Media3 fullscreen player. | Build signed outputs, run Android tests and verify physical remote, decoder, network and lifecycle behavior.                           |
-| LG webOS 6.x and newer   | Classic Chromium 79 bundle, packaged app manifest, native HTML video and explicit session parameter.     | Install on the oldest supported TV, verify browser APIs, TLS, packaged-origin CORS, media session behavior, remote keys and lifecycle. |
+| Target                   | Current implementation                                                                                 | Remaining evidence                                                                                                                     |
+| ------------------------ | ------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------- |
+| Desktop browser          | Static demo and subscriber builds. HTML video, native HLS or HLS.js, keyboard and pointer input.       | Verify production-origin CORS and real-provider playback across shipping Chrome, Edge, Firefox, and Safari.                            |
+| Android TV and Google TV | Trusted local WebView, native provider transport, Media3, verified debug APK and unsigned release AAB. | Sign the release and verify emulator and physical remote, decoder, network, and lifecycle behavior.                                    |
+| LG webOS 6.x and newer   | Classic Chromium 79 bundle, packaged app manifest, native HTML video and explicit session parameter.   | Install on the oldest supported TV, verify browser APIs, TLS, packaged-origin CORS, media session behavior, remote keys and lifecycle. |
 
 The Rodnoe.TV endpoint allowed the local browser test origin through CORS and accepted an authenticated sign-in. Packaged TV origins still need verification.
 
