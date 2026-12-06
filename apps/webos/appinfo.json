@@ -1,0 +1,13 @@
+{
+  "id": "tv.rodnoe.client",
+  "version": "0.1.0",
+  "vendor": "Rodnoe TV Client",
+  "type": "web",
+  "main": "index.html",
+  "title": "Rodnoe TV",
+  "icon": "icon.png",
+  "largeIcon": "icon.png",
+  "resolution": "1920x1080",
+  "requiredACG": [],
+  "disableBackHistoryAPI": true
+}

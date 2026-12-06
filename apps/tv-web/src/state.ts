@@ -1,0 +1,118 @@
+import { create } from "zustand";
+import {
+  emptyLibrary,
+  libraryStorage,
+  updateProgress,
+  type Library,
+} from "../../../packages/platform-core";
+import type {
+  Account,
+  Content,
+  PlaybackRequest,
+} from "../../../packages/provider-core";
+
+export type Section =
+  | "home"
+  | "live"
+  | "guide"
+  | "archive"
+  | "movies"
+  | "series"
+  | "collections"
+  | "library"
+  | "search"
+  | "settings";
+export type Playback = {
+  request: PlaybackRequest;
+  content: Content;
+  resume?: number;
+};
+type Overlay =
+  { kind: "details"; item: Content } | { kind: "play"; playback: Playback };
+export interface View {
+  overlay: Overlay;
+  returnFocus: string;
+}
+interface State {
+  section: Section;
+  overlays: View[];
+  focus: string;
+  library: Library;
+  goto(section: Section): void;
+  open(overlay: Overlay, returnFocus: string): void;
+  back(): void;
+  reset(): void;
+  loadLibrary(provider: string, account: Account): void;
+  toggleWatchlist(content: Content): void;
+  saveProgress(playback: Playback, position: number, duration: number): void;
+  clearHistory(): void;
+}
+
+let storage: ReturnType<typeof libraryStorage> | undefined;
+export const useApp = create<State>((set, get) => {
+  const persist = (library: Library) => {
+    set({ library });
+    storage?.save(library);
+  };
+  return {
+    section: "home",
+    overlays: [],
+    focus: "nav-home",
+    library: emptyLibrary(),
+    goto: (section) => set({ section, overlays: [], focus: `nav-${section}` }),
+    open: (overlay, returnFocus) =>
+      set((state) => ({
+        overlays: [...state.overlays, { overlay, returnFocus }],
+        focus: overlay.kind === "details" ? "detail-back" : "player-back",
+      })),
+    back: () =>
+      set((state) => {
+        const current = state.overlays[state.overlays.length - 1];
+        if (current)
+          return {
+            overlays: state.overlays.slice(0, -1),
+            focus: current.returnFocus,
+          };
+        return { section: "home", focus: "nav-home" };
+      }),
+    reset: () => {
+      storage = undefined;
+      set({
+        section: "home",
+        overlays: [],
+        focus: "nav-home",
+        library: emptyLibrary(),
+      });
+    },
+    loadLibrary: (provider, account) => {
+      try {
+        storage = libraryStorage(provider, account.id, localStorage);
+      } catch {
+        storage = undefined;
+      }
+      set({ library: storage?.load() ?? emptyLibrary() });
+    },
+    toggleWatchlist: (content) => {
+      const library = get().library;
+      const saved = library.watchlist.some((item) => item.id === content.id);
+      persist({
+        ...library,
+        watchlist: saved
+          ? library.watchlist.filter((item) => item.id !== content.id)
+          : [content, ...library.watchlist].slice(0, 200),
+      });
+    },
+    saveProgress: ({ content, request }, position, duration) => {
+      const library = get().library;
+      const updated = updateProgress(
+        library,
+        content,
+        request,
+        position,
+        duration,
+      );
+      if (updated !== library) persist(updated);
+    },
+    clearHistory: () => persist({ ...get().library, progress: [] }),
+  };
+});

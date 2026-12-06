@@ -1,0 +1,13 @@
+node_modules/
+dist/
+coverage/
+playwright-report/
+test-results/
+.gradle/
+**/build/
+local.properties
+.env*
+!.env.example
+*.jks
+*.keystore
+.DS_Store

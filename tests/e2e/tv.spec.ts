@@ -1,0 +1,148 @@
+import { expect, test, type Page } from "@playwright/test";
+
+const nav = (page: Page, name: string) =>
+  page.getByRole("complementary").getByRole("button", { name, exact: true });
+
+async function waitForVideo(page: Page) {
+  await expect(page.locator("video")).toHaveCount(1);
+  await expect
+    .poll(() =>
+      page
+        .locator("video")
+        .evaluate((video) => (video as HTMLVideoElement).readyState),
+    )
+    .toBeGreaterThan(1);
+}
+
+test("keyboard navigation opens the feature, plays locally and restores focus", async ({
+  page,
+}) => {
+  const external: string[] = [];
+  page.on("request", (request) => {
+    if (!request.url().startsWith("http://127.0.0.1:4173/"))
+      external.push(request.url());
+  });
+  await page.goto("/");
+  await expect(
+    page.getByRole("heading", { name: "Lighthouse at the Edge", exact: true }),
+  ).toBeVisible();
+  await expect(nav(page, "Home")).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("button", { name: "Watch now" })).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  const details = page.getByRole("button", { name: "Details", exact: true });
+  await expect(details).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect(page.getByRole("button", { name: "Back" })).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(page.getByRole("button", { name: "Watch now" })).toBeFocused();
+  await page.keyboard.press("Enter");
+  await waitForVideo(page);
+  await expect
+    .poll(() =>
+      page
+        .locator("video")
+        .evaluate((video) => (video as HTMLVideoElement).currentTime),
+    )
+    .toBeGreaterThan(0);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("button", { name: "Watch now" })).toBeFocused();
+  await page.keyboard.press("Escape");
+  await expect(details).toBeFocused();
+  expect(external).toEqual([]);
+});
+
+test("live favorites, channel switching and archive playback", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await nav(page, "Live TV").click();
+  const channel = page.getByRole("button", { name: "Watch Frontier" });
+  await channel.click();
+  await waitForVideo(page);
+  await page.getByRole("button", { name: "Add favorite" }).click();
+  await expect(
+    page.getByRole("button", { name: "Remove favorite" }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Next", exact: true }).click();
+  await expect(
+    page.getByRole("heading", { name: "Metro", exact: true }),
+  ).toBeVisible();
+  await page.getByRole("button", { name: "Back", exact: true }).click();
+  await expect(channel).toBeFocused();
+  await page.getByRole("button", { name: "Favorites", exact: true }).click();
+  await expect(channel).toBeVisible();
+  await nav(page, "TV Guide").click();
+  await expect(
+    page.getByRole("button", { name: "Terra", exact: true }),
+  ).toBeVisible();
+  await nav(page, "Archive").click();
+  const program = page
+    .getByRole("button", { name: /Watch from archive/ })
+    .first();
+  await program.click();
+  await waitForVideo(page);
+  await page.keyboard.press("Escape");
+  await expect(program).toBeFocused();
+});
+
+test("catalogue search, series episodes, resume, watchlist, and demo sign-in", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await nav(page, "Search").click();
+  await page.getByRole("searchbox").fill("lighthouse");
+  const match = page.getByRole("button", { name: /Lighthouse at the Edge/ });
+  await match.click();
+  await page.getByRole("button", { name: "Add to My List" }).click();
+  await page.keyboard.press("Escape");
+  await expect(match).toBeFocused();
+  await nav(page, "My List").click();
+  await expect(match).toBeVisible();
+  await nav(page, "TV Series").click();
+  await page.getByRole("button", { name: /Cities After Dark/ }).click();
+  await page.getByRole("button", { name: "Season 1" }).click();
+  await page.getByRole("button", { name: /Neon Streets/ }).click();
+  await page.getByRole("button", { name: "Watch now" }).click();
+  await waitForVideo(page);
+  const seek = page.getByRole("slider", { name: "Seek position" });
+  const bar = await seek.boundingBox();
+  expect(bar).not.toBeNull();
+  await seek.click({ position: { x: bar!.width / 3, y: bar!.height / 2 } });
+  await expect
+    .poll(() =>
+      page
+        .locator("video")
+        .evaluate((video) => (video as HTMLVideoElement).currentTime),
+    )
+    .toBeGreaterThan(2);
+  for (let index = 0; index < 4; index += 1)
+    await page.keyboard.press("Escape");
+  await nav(page, "My List").click();
+  await expect(
+    page
+      .getByRole("region", { name: "Continue watching" })
+      .getByRole("button", { name: /Neon Streets/ }),
+  ).toBeVisible();
+  await nav(page, "Settings").click();
+  await page.getByRole("button", { name: "Sign out" }).click();
+  await page.getByLabel("Username").fill("demo");
+  await page.getByLabel("Password").fill("demo");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await expect(nav(page, "Home")).toBeFocused();
+});
+
+test("fixture empty, network and protected states", async ({ page }) => {
+  await page.goto("/?scenario=empty");
+  await expect(page.getByText("Nothing to show yet.").first()).toBeVisible();
+  await page.goto("/?scenario=network");
+  await expect(page.getByRole("alert").first()).toContainText(
+    "Unable to reach the provider",
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Watch Studio 6" }).click();
+  await expect(page.getByLabel("Parental PIN")).toBeFocused();
+  await page.getByLabel("Parental PIN").fill("1234");
+  await page.getByRole("button", { name: "Unlock" }).click();
+  await waitForVideo(page);
+});

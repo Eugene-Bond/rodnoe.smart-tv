@@ -1,0 +1,848 @@
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+} from "@tanstack/react-query";
+import { ChevronLeft, ChevronRight, Clock3, Info, Play } from "lucide-react";
+import { useEffect, useState } from "react";
+import { useTranslation } from "react-i18next";
+import {
+  HOUR,
+  formatTime,
+  type Account,
+  type Channel,
+  type Content,
+  type ContentKind,
+  type Program,
+  type Provider,
+} from "../../../packages/provider-core";
+import {
+  Action,
+  Artwork,
+  ChannelCard,
+  ContentCard,
+  FocusButton,
+  FocusInput,
+  FocusSelect,
+  Row,
+  Status,
+} from "./components";
+import { useApp, type Section } from "./state";
+import styles from "./tv.module.css";
+
+export const channelsKey = ["channels"] as const;
+export const favoritesKey = ["favorites", "channel"] as const;
+const mediaContext = { genre: "Live TV", kind: "other" } as const;
+
+function openChannel(channel: Channel, focus: string) {
+  useApp.getState().open(
+    {
+      kind: "play",
+      playback: {
+        content: {
+          ...mediaContext,
+          id: channel.id,
+          title: channel.title,
+          image: channel.image,
+          fixtureArt: channel.fixtureArt,
+        },
+        request: { kind: "live", id: channel.id },
+      },
+    },
+    focus,
+  );
+}
+
+function openDetails(item: Content, focus: string) {
+  useApp.getState().open({ kind: "details", item }, focus);
+}
+
+export function Home({
+  provider,
+  demo,
+}: {
+  provider: Provider;
+  demo: boolean;
+}) {
+  const { t } = useTranslation();
+  const channels = useQuery({
+    queryKey: channelsKey,
+    queryFn: ({ signal }) => provider.channels(signal),
+    staleTime: 45_000,
+  });
+  const catalogue = useQuery({
+    queryKey: ["catalogue", "home"],
+    queryFn: ({ signal }) => provider.catalogue({ kind: "movie" }, signal),
+    staleTime: 4 * 60_000,
+  });
+  const progress = useApp((state) => state.library.progress);
+  const goto = useApp((state) => state.goto);
+  const feature =
+    catalogue.data?.items.find((item) => item.backdrop) ??
+    catalogue.data?.items[0];
+  return (
+    <>
+      {feature ? (
+        <section className={styles.hero} aria-label={feature.title}>
+          <Artwork
+            item={{ ...feature, image: feature.backdrop ?? feature.image }}
+            eager
+          />
+          <div className={styles.heroFade} />
+          <div className={styles.heroCopy}>
+            <p className={styles.eyebrow}>
+              <span />
+              {demo ? t("featured") : (feature.genre ?? t("movies"))}
+            </p>
+            <h1>{feature.title}</h1>
+            <div className={styles.heroMeta}>
+              {feature.year && <span>{feature.year}</span>}
+              {feature.genre && <span>{feature.genre}</span>}
+            </div>
+            {feature.description && (
+              <p className={styles.heroDescription}>{feature.description}</p>
+            )}
+            <div className={styles.actions}>
+              <Action
+                focusId="hero-watch"
+                tone="primary"
+                onClick={() =>
+                  useApp.getState().open(
+                    {
+                      kind: "play",
+                      playback: {
+                        content: feature,
+                        request: { kind: "vod", id: feature.id },
+                      },
+                    },
+                    "hero-watch",
+                  )
+                }
+              >
+                <Play size={19} fill="currentColor" />
+                {t("watch")}
+              </Action>
+              <Action
+                focusId="hero-details"
+                onClick={() => openDetails(feature, "hero-details")}
+              >
+                <Info size={20} />
+                {t("details")}
+              </Action>
+            </div>
+          </div>
+        </section>
+      ) : (
+        <div className={styles.heroEmpty}>
+          <h1>{t("home")}</h1>
+          {(catalogue.isPending || catalogue.error) && (
+            <Status
+              loading={catalogue.isPending}
+              error={catalogue.error}
+              retry={
+                catalogue.error ? () => void catalogue.refetch() : undefined
+              }
+            />
+          )}
+        </div>
+      )}
+      <div className={styles.homeShelves}>
+        {channels.data?.channels.length ? (
+          <Row
+            title={t("liveNow")}
+            live
+            extra={
+              <Action
+                focusId="home-live-all"
+                tone="plain"
+                onClick={() => goto("live")}
+              >
+                {t("more")} <ChevronRight size={17} />
+              </Action>
+            }
+          >
+            {channels.data.channels.slice(0, 8).map((channel) => (
+              <ChannelCard
+                channel={channel}
+                key={channel.id}
+                id={`home-channel-${channel.id}`}
+                onClick={() =>
+                  openChannel(channel, `home-channel-${channel.id}`)
+                }
+              />
+            ))}
+          </Row>
+        ) : (
+          <section aria-label={t("liveNow")}>
+            <h2>{t("liveNow")}</h2>
+            <Status
+              loading={channels.isPending}
+              error={channels.error}
+              retry={
+                channels.error && !catalogue.error
+                  ? () => void channels.refetch()
+                  : undefined
+              }
+            />
+          </section>
+        )}
+        {progress.length > 0 && (
+          <Row title={t("continue")}>
+            {progress.map((item, index) => (
+              <ContentCard
+                key={`${item.content.id}:${index}`}
+                id={`home-resume-${index}`}
+                item={item.content}
+                progress={item.position / item.duration}
+                onClick={() =>
+                  useApp.getState().open(
+                    {
+                      kind: "play",
+                      playback: {
+                        request: item.request,
+                        content: item.content,
+                        resume: item.position,
+                      },
+                    },
+                    `home-resume-${index}`,
+                  )
+                }
+              />
+            ))}
+          </Row>
+        )}
+        {catalogue.data && catalogue.data.items.length > 1 && (
+          <Row title={t("latest")}>
+            {catalogue.data.items
+              .filter((item) => item.id !== feature?.id)
+              .slice(0, 10)
+              .map((item) => (
+                <ContentCard
+                  key={item.id}
+                  id={`home-content-${item.id}`}
+                  item={item}
+                  onClick={() => openDetails(item, `home-content-${item.id}`)}
+                />
+              ))}
+          </Row>
+        )}
+      </div>
+    </>
+  );
+}
+
+export function Live({ provider }: { provider: Provider }) {
+  const { t } = useTranslation();
+  const [group, setGroup] = useState("all");
+  const [limit, setLimit] = useState(24);
+  const channels = useQuery({
+    queryKey: channelsKey,
+    queryFn: ({ signal }) => provider.channels(signal),
+    staleTime: 45_000,
+  });
+  const favorites = useQuery({
+    queryKey: favoritesKey,
+    queryFn: ({ signal }) => provider.favorites("channel", signal),
+  });
+  const items =
+    channels.data?.channels.filter(
+      (channel) =>
+        group === "all" ||
+        (group === "favorites"
+          ? favorites.data?.includes(channel.id)
+          : group === channel.groupId),
+    ) ?? [];
+  const filters = [
+    { id: "all", title: t("allChannels") },
+    { id: "favorites", title: t("favorites") },
+    ...(channels.data?.groups ?? []),
+  ];
+  return (
+    <div className={styles.page}>
+      <h1>{t("live")}</h1>
+      <div className={styles.actions}>
+        {filters.map((filter) => (
+          <Action
+            key={filter.id}
+            focusId={`filter-${filter.id}`}
+            selected={filter.id === group}
+            onClick={() => {
+              setGroup(filter.id);
+              setLimit(24);
+            }}
+          >
+            {filter.title}
+          </Action>
+        ))}
+      </div>
+      {channels.isPending || channels.error || !items.length ? (
+        <Status
+          loading={channels.isPending}
+          error={channels.error}
+          retry={channels.error ? () => void channels.refetch() : undefined}
+        />
+      ) : (
+        <>
+          <div className={styles.grid}>
+            {items.slice(0, limit).map((channel) => (
+              <ChannelCard
+                channel={channel}
+                key={channel.id}
+                id={`live-${channel.id}`}
+                onClick={() => openChannel(channel, `live-${channel.id}`)}
+              />
+            ))}
+          </div>
+          {items.length > limit && (
+            <Action
+              focusId="more-channel"
+              onClick={() => setLimit((value) => value + 24)}
+            >
+              {t("moreResults")}
+            </Action>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+function selectProgram(program: Program, channel: Channel, focus: string) {
+  const live = program.start <= Date.now() && program.end > Date.now();
+  if (live) {
+    openChannel(channel, focus);
+    return;
+  }
+  if (!program.archive || program.start > Date.now()) return;
+  useApp.getState().open(
+    {
+      kind: "play",
+      playback: {
+        content: {
+          ...mediaContext,
+          id: program.id,
+          title: program.title,
+          description: program.description,
+          image: channel.image,
+          fixtureArt: channel.fixtureArt,
+        },
+        request: { kind: "archive", id: channel.id, start: program.start },
+      },
+    },
+    focus,
+  );
+}
+
+export function Guide({
+  provider,
+  archive,
+}: {
+  provider: Provider;
+  archive: boolean;
+}) {
+  const { t, i18n } = useTranslation();
+  const [windowStart, setWindowStart] = useState(
+    () => Math.floor(Date.now() / HOUR) * HOUR - (archive ? 4 * HOUR : HOUR),
+  );
+  const [page, setPage] = useState(0);
+  const [selectedId, setSelectedId] = useState("");
+  const channels = useQuery({
+    queryKey: channelsKey,
+    queryFn: ({ signal }) => provider.channels(signal),
+    staleTime: 45_000,
+  });
+  const items =
+    channels.data?.channels.filter((channel) => !archive || channel.archive) ??
+    [];
+  const current =
+    items.find((channel) => channel.id === selectedId) ?? items[0];
+  const windowSize = archive ? 6 : 4;
+  const windowEnd = windowStart + windowSize * HOUR;
+  const now = Date.now();
+  const percent = (time: number) =>
+    (100 * (time - windowStart)) / (windowEnd - windowStart);
+  const channelWindow = archive
+    ? current
+      ? [current]
+      : []
+    : items.slice(page * 8, (page + 1) * 8);
+  const channelIds = channelWindow.map((channel) => channel.id);
+  const schedule = useQuery({
+    queryKey: ["guide", channelIds, windowStart, windowSize],
+    enabled: channelIds.length > 0,
+    queryFn: ({ signal }) =>
+      provider.guide(
+        {
+          channelIds,
+          start: windowStart,
+          end: windowStart + windowSize * HOUR,
+        },
+        signal,
+      ),
+    staleTime: 60_000,
+  });
+  const date = new Intl.DateTimeFormat(i18n.language, {
+    weekday: "long",
+    month: "long",
+    day: "numeric",
+  }).format(windowStart);
+  return (
+    <div className={styles.page}>
+      <h1>{t(archive ? "archive" : "guide")}</h1>
+      <div className={styles.actions}>
+        {archive && (
+          <label className={styles.field}>
+            {t("selectChannel")}{" "}
+            <FocusSelect
+              focusId="archive-picker"
+              value={current?.id ?? ""}
+              onChange={(event) => setSelectedId(event.target.value)}
+            >
+              {items.map((channel) => (
+                <option key={channel.id} value={channel.id}>
+                  {channel.title}
+                </option>
+              ))}
+            </FocusSelect>
+          </label>
+        )}
+        <Action
+          focusId="guide-earlier"
+          onClick={() => setWindowStart((start) => start - windowSize * HOUR)}
+        >
+          <ChevronLeft size={18} />
+          {t("earlier")}
+        </Action>
+        <Action
+          focusId="guide-now"
+          onClick={() =>
+            setWindowStart(
+              Math.floor(Date.now() / HOUR) * HOUR -
+                (archive ? 4 * HOUR : HOUR),
+            )
+          }
+        >
+          <Clock3 size={18} />
+          {t("now")}
+        </Action>
+        <Action
+          focusId="guide-later"
+          onClick={() => setWindowStart((start) => start + windowSize * HOUR)}
+        >
+          {t("later")}
+          <ChevronRight size={18} />
+        </Action>
+      </div>
+      <h2 className={styles.dateLabel}>{date}</h2>
+      {channels.error || schedule.error ? (
+        <Status
+          error={channels.error ?? schedule.error}
+          retry={() =>
+            void (channels.error ? channels.refetch() : schedule.refetch())
+          }
+        />
+      ) : channels.isPending ||
+        (schedule.isPending && channelIds.length > 0) ? (
+        <Status loading />
+      ) : !channelWindow.length ? (
+        <Status />
+      ) : (
+        <div className={styles.guide}>
+          {!archive && (
+            <div className={styles.guideHead}>
+              <span />
+              {Array.from({ length: windowSize }, (_, index) => (
+                <time key={index}>
+                  {formatTime(windowStart + index * HOUR, i18n.language)}
+                </time>
+              ))}
+            </div>
+          )}
+          {channelWindow.map((channel) => {
+            const entries = (schedule.data ?? []).filter(
+              (program) =>
+                program.channelId === channel.id &&
+                program.end > windowStart &&
+                program.start < windowEnd,
+            );
+            return (
+              <div
+                className={archive ? styles.archiveRow : styles.guideRow}
+                key={channel.id}
+              >
+                {!archive && (
+                  <FocusButton
+                    focusId={`guide-channel-${channel.id}`}
+                    className={styles.guideChannel}
+                    onClick={() =>
+                      openChannel(channel, `guide-channel-${channel.id}`)
+                    }
+                  >
+                    {channel.title}
+                  </FocusButton>
+                )}
+                {entries.length ? (
+                  <div className={styles.schedule} data-row>
+                    {!archive && now >= windowStart && now < windowEnd && (
+                      <span
+                        className={styles.timeMarker}
+                        style={{ left: `${percent(now)}%` }}
+                        aria-hidden="true"
+                      />
+                    )}
+                    {entries.map((program) => {
+                      const id = `program-${program.id}`;
+                      const live = program.start <= now && program.end > now;
+                      const playable =
+                        live || (program.archive && program.start < now);
+                      const left = percent(
+                        Math.max(program.start, windowStart),
+                      );
+                      const width =
+                        percent(Math.min(program.end, windowEnd)) - left;
+                      return (
+                        <FocusButton
+                          key={program.id}
+                          focusId={id}
+                          className={styles.program}
+                          style={
+                            archive
+                              ? undefined
+                              : { left: `${left}%`, width: `${width}%` }
+                          }
+                          onClick={() => selectProgram(program, channel, id)}
+                          aria-disabled={!playable}
+                          title={program.description}
+                        >
+                          <small>
+                            {formatTime(program.start, i18n.language)}
+                            {live ? ` · ${t("liveNow")}` : ""}
+                          </small>
+                          <strong>{program.title}</strong>
+                          {archive && playable && !live && (
+                            <small>{t("replay")}</small>
+                          )}
+                        </FocusButton>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <p>{t("noSchedule")}</p>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
+      {!archive && items.length > 8 && (
+        <div className={styles.actions}>
+          <Action
+            focusId="guide-channel-previous"
+            disabled={!page}
+            onClick={() => setPage((value) => value - 1)}
+          >
+            {t("previous")}
+          </Action>
+          <Action
+            focusId="guide-channel-next"
+            disabled={(page + 1) * 8 >= items.length}
+            onClick={() => setPage((value) => value + 1)}
+          >
+            {t("next")}
+          </Action>
+        </div>
+      )}
+    </div>
+  );
+}
+
+export function Catalogue({
+  provider,
+  kind,
+  section,
+  search,
+  parentId,
+  listedIds,
+}: {
+  provider: Provider;
+  kind?: ContentKind;
+  section?: Section;
+  search?: string;
+  parentId?: string;
+  listedIds?: string[];
+}) {
+  const { t } = useTranslation();
+  const query = useInfiniteQuery({
+    queryKey: ["catalogue", kind, parentId, search, listedIds],
+    queryFn: ({ signal, pageParam }) =>
+      provider.catalogue(
+        { kind, parentId, search, ids: listedIds, page: pageParam },
+        signal,
+      ),
+    initialPageParam: 1,
+    getNextPageParam: (last) => last.nextPage,
+    enabled: listedIds === undefined || listedIds.length > 0,
+  });
+  const items = [
+    ...new Map(
+      query.data?.pages
+        .flatMap((page) => page.items)
+        .map((item) => [item.id, item]) ?? [],
+    ).values(),
+  ];
+  const id = `item-${section ?? parentId ?? "results"}`;
+  return (
+    <div className={section ? styles.page : undefined}>
+      {section && <h1>{t(section)}</h1>}
+      {query.isLoading || query.error || !items.length ? (
+        <Status
+          loading={query.isLoading}
+          error={query.error}
+          retry={query.error ? () => void query.refetch() : undefined}
+        />
+      ) : (
+        <div className={styles.grid}>
+          {items.map((item) => (
+            <ContentCard
+              key={item.id}
+              item={item}
+              id={`${id}-${item.id}`}
+              onClick={() => openDetails(item, `${id}-${item.id}`)}
+            />
+          ))}
+        </div>
+      )}
+      {query.hasNextPage && (
+        <Action
+          focusId={`${id}-more`}
+          disabled={query.isFetchingNextPage}
+          onClick={() => void query.fetchNextPage()}
+        >
+          {t("moreResults")}
+        </Action>
+      )}
+    </div>
+  );
+}
+
+export function Search({ provider }: { provider: Provider }) {
+  const { t } = useTranslation();
+  const [value, setValue] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const channels = useQuery({
+    queryKey: channelsKey,
+    queryFn: ({ signal }) => provider.channels(signal),
+  });
+  useEffect(() => {
+    const timer = setTimeout(() => setDebounced(value.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [value]);
+  const matchingChannels = debounced
+    ? (channels.data?.channels.filter((channel) =>
+        channel.title
+          .toLocaleLowerCase()
+          .includes(debounced.toLocaleLowerCase()),
+      ) ?? [])
+    : [];
+  return (
+    <div className={styles.page}>
+      <h1>{t("search")}</h1>
+      <label className={styles.field}>
+        {t("query")}
+        <FocusInput
+          focusId="search-entry"
+          type="search"
+          value={value}
+          onChange={(event) => setValue(event.target.value)}
+          maxLength={50}
+        />
+      </label>
+      {matchingChannels.length > 0 && (
+        <Row title={t("live")}>
+          {matchingChannels.slice(0, 12).map((channel) => (
+            <ChannelCard
+              channel={channel}
+              key={channel.id}
+              id={`search-${channel.id}`}
+              onClick={() => openChannel(channel, `search-${channel.id}`)}
+            />
+          ))}
+        </Row>
+      )}
+      {Array.from(debounced).length >= 3 ? (
+        <Catalogue provider={provider} search={debounced} />
+      ) : (
+        <p className={styles.muted}>{t("queryHint")}</p>
+      )}
+    </div>
+  );
+}
+
+export function LibraryPage({ provider }: { provider: Provider }) {
+  const { t } = useTranslation();
+  const { watchlist, progress } = useApp((state) => state.library);
+  const favorites = useQuery({
+    queryKey: ["favorites", "movie"],
+    queryFn: ({ signal }) => provider.favorites("movie", signal),
+  });
+  return (
+    <div className={styles.page}>
+      <h1>{t("library")}</h1>
+      {progress.length > 0 && (
+        <Row title={t("continue")}>
+          {progress.map((item, index) => (
+            <ContentCard
+              key={`${item.content.id}:${index}`}
+              item={item.content}
+              id={`history-${index}`}
+              progress={item.position / item.duration}
+              onClick={() =>
+                useApp.getState().open(
+                  {
+                    kind: "play",
+                    playback: {
+                      request: item.request,
+                      content: item.content,
+                      resume: item.position,
+                    },
+                  },
+                  `history-${index}`,
+                )
+              }
+            />
+          ))}
+        </Row>
+      )}
+      {watchlist.length > 0 && (
+        <div className={styles.grid}>
+          {watchlist.map((item) => (
+            <ContentCard
+              key={item.id}
+              id={`watchlist-${item.id}`}
+              item={item}
+              onClick={() => openDetails(item, `watchlist-${item.id}`)}
+            />
+          ))}
+        </div>
+      )}
+      {favorites.data?.length ? (
+        <>
+          <h2>{t("favorites")}</h2>
+          <Catalogue provider={provider} listedIds={favorites.data} />
+        </>
+      ) : favorites.error ? (
+        <Status
+          error={favorites.error}
+          retry={() => void favorites.refetch()}
+        />
+      ) : (
+        !watchlist.length &&
+        !progress.length && <Status loading={favorites.isPending} />
+      )}
+    </div>
+  );
+}
+
+export function Settings({
+  provider,
+  account,
+  logout,
+}: {
+  provider: Provider;
+  account: Account;
+  logout: () => void;
+}) {
+  const { t, i18n } = useTranslation();
+  const [confirmClear, setConfirmClear] = useState(false);
+  const queryClient = useQueryClient();
+  const settings = useQuery({
+    queryKey: ["settings"],
+    queryFn: ({ signal }) => provider.settings(signal),
+  });
+  const update = useMutation({
+    mutationFn: (id: string) => provider.updateServer(id),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: ["settings"] }),
+  });
+  return (
+    <div className={styles.page}>
+      <h1>{t("settings")}</h1>
+      <section className={styles.settingsPanel}>
+        <h2>{t("account")}</h2>
+        <p>{account.displayName}</p>
+        <Action focusId="logout" onClick={logout}>
+          {t("signOut")}
+        </Action>
+      </section>
+      <section className={styles.settingsPanel}>
+        <h2>{t("language")}</h2>
+        <div className={styles.actions}>
+          {["en", "ru"].map((locale) => (
+            <Action
+              key={locale}
+              focusId={`lang-${locale}`}
+              selected={i18n.language === locale}
+              onClick={() => void i18n.changeLanguage(locale)}
+            >
+              {locale === "en" ? "English" : "Русский"}
+            </Action>
+          ))}
+        </div>
+      </section>
+      {settings.data?.servers.length ? (
+        <section className={styles.settingsPanel}>
+          <h2>{t("server")}</h2>
+          <div className={styles.actions}>
+            {settings.data.servers.map((server) => (
+              <Action
+                key={server.id}
+                focusId={`server-${server.id}`}
+                selected={server.id === settings.data.serverId}
+                disabled={update.isPending}
+                onClick={() => update.mutate(server.id)}
+              >
+                {server.title}
+              </Action>
+            ))}
+          </div>
+          {update.error && <Status error={update.error} />}
+        </section>
+      ) : (
+        settings.error && (
+          <Status
+            error={settings.error}
+            retry={() => void settings.refetch()}
+          />
+        )
+      )}
+      <section className={styles.settingsPanel}>
+        {confirmClear ? (
+          <>
+            <p>{t("clearQuestion")}</p>
+            <div className={styles.actions}>
+              <Action
+                focusId="clear-yes"
+                onClick={() => {
+                  useApp.getState().clearHistory();
+                  setConfirmClear(false);
+                }}
+              >
+                {t("clear")}
+              </Action>
+              <Action
+                focusId="clear-cancel"
+                onClick={() => setConfirmClear(false)}
+              >
+                {t("cancel")}
+              </Action>
+            </div>
+          </>
+        ) : (
+          <Action focusId="clear-history" onClick={() => setConfirmClear(true)}>
+            {t("clearHistory")}
+          </Action>
+        )}
+      </section>
+    </div>
+  );
+}

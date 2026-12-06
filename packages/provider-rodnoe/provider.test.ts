@@ -1,0 +1,200 @@
+import { describe, expect, it, vi } from "vitest";
+import {
+  HOUR,
+  ProviderError,
+  formatTime,
+  programProgress,
+} from "../provider-core";
+import { createRodnoeProvider } from "./index";
+import { parseEnvelope, passwordDigest, SessionManager } from "./session";
+import { API_BASE, postTransport, type Transport } from "./transport";
+
+const credentials = { username: "test", password: "fixture" };
+const ok = { message: "OK" };
+
+describe("documented Client API", () => {
+  it("uses the hexadecimal MD5 login transformation", () => {
+    expect(passwordDigest({ username: "test", password: "test" })).toBe(
+      "db2d303c20b9468bbe90114d3d1874b3",
+    );
+  });
+
+  it("sends form parameters as an HTTPS POST and omits cookies", async () => {
+    const fetcher = vi
+      .fn<typeof fetch>()
+      .mockResolvedValue(new Response(JSON.stringify(ok)));
+    await postTransport(fetcher)("login", {
+      login: "две строки&more",
+      pass: "example",
+    });
+    const [url, options] = fetcher.mock.calls[0]!;
+    expect(url).toBe(`${API_BASE}login`);
+    expect(options).toMatchObject({
+      method: "POST",
+      credentials: "omit",
+      redirect: "error",
+    });
+    expect(String(options?.body)).toBe(
+      "login=%D0%B4%D0%B2%D0%B5+%D1%81%D1%82%D1%80%D0%BE%D0%BA%D0%B8%26more&pass=example",
+    );
+  });
+
+  it("normalizes catalogue types and validates optional or malformed fields", async () => {
+    const transport = vi.fn<Transport>(async (command) => {
+      if (command === "login") return { sid: "fixture-session" };
+      if (command === "get_account_info")
+        return { account: { name: "Viewer" } };
+      return {
+        options: { count: "26" },
+        groups: [
+          {
+            id: 8,
+            type: "4",
+            title: "Episode",
+            pic: "https://media.example.test/poster.png",
+          },
+          { id: 7 },
+          { title: "missing ID" },
+        ],
+      };
+    });
+    const provider = createRodnoeProvider(transport);
+    await provider.login(credentials);
+    const result = await provider.catalogue({
+      parentId: "4",
+      search: "кино",
+      kind: "episode",
+    });
+    expect(result.items).toMatchObject([
+      { id: "8", kind: "episode", title: "Episode" },
+    ]);
+    expect(result.nextPage).toBe(2);
+    expect(transport).toHaveBeenLastCalledWith(
+      "get_list_movie",
+      expect.objectContaining({
+        parent: "4",
+        type: "4",
+        word: "кино",
+        limit: "24",
+      }),
+      undefined,
+    );
+  });
+
+  it("preserves canonical archive time and rejects insecure authorized media", async () => {
+    const transport = vi.fn<Transport>(async (command) => {
+      if (command === "login") return { sid: "session" };
+      if (command === "get_account_info") return { account: {} };
+      if (command === "get_epg")
+        return {
+          channels: [
+            {
+              id: 1,
+              time_shift: 3600,
+              epg: [
+                {
+                  begin: "1761442200",
+                  end: "1761445800",
+                  title: "Late broadcast",
+                  has_archive: 1,
+                },
+              ],
+            },
+          ],
+        };
+      return { url: "http://example.test/stream?token=redacted" };
+    });
+    const provider = createRodnoeProvider(transport);
+    await provider.login(credentials);
+    const start = 1761442200000;
+    const [program] = await provider.guide({
+      channelIds: ["1"],
+      start,
+      end: start + HOUR,
+    });
+    expect(program).toMatchObject({ start, end: start + HOUR, archive: true });
+    expect(programProgress(program!, start + HOUR / 2)).toBe(0.5);
+    expect(() =>
+      formatTime(program!.start, "en", "Europe/Berlin"),
+    ).not.toThrow();
+    await expect(
+      provider.resolve({ kind: "archive", id: "1", start }),
+    ).rejects.toMatchObject({ code: "unsupported" });
+    expect(transport).toHaveBeenLastCalledWith(
+      "get_url_tv",
+      { cid: "1", vformat: "hls", uts: "1761442200", sid: "session" },
+      undefined,
+    );
+  });
+
+  it("does not expose raw provider error strings or malformed responses", () => {
+    expect(() => parseEnvelope([{ token: "sensitive" }])).toThrow(
+      ProviderError,
+    );
+    expect(() =>
+      parseEnvelope({
+        error: { code: "WRONG_IP", message: "session ID is sensitive" },
+      }),
+    ).toThrow(/^restriction$/);
+    expect(() =>
+      parseEnvelope({
+        error: { code: "URL_PROTECTED", message: "stored parental code" },
+      }),
+    ).toThrow(/^parental$/);
+  });
+});
+
+describe("session management", () => {
+  it("deduplicates parallel renewal and retries each read once", async () => {
+    let logins = 0;
+    const transport = vi.fn<Transport>(async (command, fields) => {
+      if (command === "login") return { sid: `session-${++logins}` };
+      return fields.sid === "session-1" ? { error: { code: "STIMEOUT" } } : ok;
+    });
+    const manager = new SessionManager(transport);
+    await manager.start(credentials);
+    await expect(
+      Promise.all([manager.call("get_epg"), manager.call("get_channels_tv")]),
+    ).resolves.toEqual([ok, ok]);
+    expect(logins).toBe(2);
+    expect(
+      transport.mock.calls.filter(([name]) => name === "get_epg"),
+    ).toHaveLength(2);
+  });
+
+  it("does not replay a failed mutation", async () => {
+    const transport = vi.fn<Transport>(async (command) =>
+      command === "login"
+        ? { sid: "session" }
+        : { error: { code: "STIMEOUT" } },
+    );
+    const manager = new SessionManager(transport);
+    await manager.start(credentials);
+    await expect(
+      manager.call(
+        "set",
+        { var: "media_server_id", val: "1" },
+        undefined,
+        false,
+      ),
+    ).rejects.toMatchObject({ code: "expired" });
+    expect(transport).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a late login after logout instead of restoring the session", async () => {
+    let response: (value: unknown) => void = () => undefined;
+    const manager = new SessionManager(
+      () =>
+        new Promise((resolve) => {
+          response = resolve;
+        }),
+    );
+    const login = manager.start(credentials);
+    await manager.logout();
+    response({ sid: "late-session" });
+    await expect(login).rejects.toMatchObject({ code: "cancelled" });
+    await expect(manager.call("noop")).rejects.toMatchObject({
+      code: "expired",
+    });
+  });
+});

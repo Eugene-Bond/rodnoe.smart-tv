@@ -1,0 +1,421 @@
+import { init, pause, resume } from "@noriginmedia/norigin-spatial-navigation";
+import {
+  QueryClient,
+  QueryClientProvider,
+  useQueryClient,
+} from "@tanstack/react-query";
+import {
+  Archive,
+  CalendarDays,
+  Clapperboard,
+  Film,
+  House,
+  LibraryBig,
+  ListVideo,
+  Search as SearchIcon,
+  Settings as SettingsIcon,
+  TvMinimal,
+} from "lucide-react";
+import { useEffect, useState, type FormEvent } from "react";
+import { createRoot } from "react-dom/client";
+import { useTranslation } from "react-i18next";
+import {
+  ProviderError,
+  type Account,
+  type Provider,
+} from "../../../packages/provider-core";
+import { createRodnoeProvider } from "../../../packages/provider-rodnoe";
+import {
+  createMockProvider,
+  DEMO_ACCOUNT,
+  type FixtureScenario,
+} from "../../../packages/test-fixtures";
+import {
+  Action,
+  FocusButton,
+  FocusInput,
+  FocusScope,
+  focusElement,
+  Status,
+} from "./components";
+import "./i18n";
+import {
+  androidTransport,
+  isAndroidNative,
+  setNativeBackHandling,
+} from "./native";
+import { Details, PlayerScreen } from "./player";
+import {
+  Catalogue,
+  Guide,
+  Home,
+  LibraryPage,
+  Live,
+  Search,
+  Settings,
+} from "./screens";
+import { useApp, type Section } from "./state";
+import styles from "./tv.module.css";
+
+const mode = import.meta.env.MODE;
+const demo =
+  mode === "development" ||
+  mode === "demo" ||
+  mode === "webos-demo" ||
+  mode === "android-demo";
+const scenarios = ["normal", "empty", "network", "expired", "large"];
+const scenario =
+  new URLSearchParams(location.search).get("scenario") ?? "normal";
+const provider = demo
+  ? createMockProvider({
+      scenario: scenarios.includes(scenario)
+        ? (scenario as FixtureScenario)
+        : "normal",
+    })
+  : createRodnoeProvider(isAndroidNative ? androidTransport : undefined);
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } },
+});
+
+const primary = [
+  ["home", House],
+  ["live", TvMinimal],
+  ["guide", CalendarDays],
+  ["archive", Archive],
+] as const;
+const library = [
+  ["movies", Film],
+  ["series", Clapperboard],
+  ["collections", LibraryBig],
+  ["library", ListVideo],
+] as const;
+
+function Brand() {
+  return (
+    <div className={styles.brand}>
+      <img src="./icon.png" width="35" height="35" alt="" />
+      <span>
+        RODNOE<span>TV</span>
+      </span>
+    </div>
+  );
+}
+
+function Sidebar({ section }: { section: Section }) {
+  const { t } = useTranslation();
+  const goto = useApp((state) => state.goto);
+  const entry = ([id, Icon]:
+    | (typeof primary)[number]
+    | (typeof library)[number]
+    | readonly ["search", typeof SearchIcon]
+    | readonly ["settings", typeof SettingsIcon]) => (
+    <FocusButton
+      key={id}
+      focusId={`nav-${id}`}
+      className={styles.navItem}
+      selected={id === section}
+      aria-label={t(id)}
+      aria-current={id === section ? "page" : undefined}
+      onClick={() => goto(id)}
+    >
+      <Icon size={20} strokeWidth={1.8} />
+      <span>{t(id)}</span>
+    </FocusButton>
+  );
+  return (
+    <aside className={styles.sidebar}>
+      <Brand />
+      <nav aria-label={t("browse")} className={styles.navigation}>
+        {entry(["search", SearchIcon])}
+        <div className={styles.navGroup}>{primary.map(entry)}</div>
+        <div className={styles.navGroup}>{library.map(entry)}</div>
+      </nav>
+      <div className={styles.sidebarFoot}>
+        {entry(["settings", SettingsIcon])}
+        {demo && (
+          <span className={styles.demoBadge}>
+            <i />
+            {t("demo")}
+          </span>
+        )}
+      </div>
+    </aside>
+  );
+}
+
+function Login({ onLogin }: { onLogin: (account: Account) => void }) {
+  const { t } = useTranslation();
+  const [username, setUsername] = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState<unknown>();
+  const [busy, setBusy] = useState(false);
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    if (busy) return;
+    setBusy(true);
+    setError(undefined);
+    void provider
+      .login({ username, password })
+      .then(onLogin, (failure: unknown) => {
+        setError(failure);
+        setPassword("");
+      })
+      .finally(() => setBusy(false));
+  };
+  return (
+    <main className={styles.login}>
+      <form className={styles.loginPanel} onSubmit={submit}>
+        <Brand />
+        <h1>{t("signIn")}</h1>
+        <p>{t(demo ? "demoSignIn" : "signInText")}</p>
+        <label className={styles.field}>
+          {t("username")}
+          <FocusInput
+            focusId="login-user"
+            id="login-username"
+            autoComplete="username"
+            maxLength={128}
+            value={username}
+            required
+            onChange={(event) => setUsername(event.target.value)}
+          />
+        </label>
+        <label className={styles.field}>
+          {t("password")}
+          <FocusInput
+            focusId="login-password"
+            type="password"
+            autoComplete="current-password"
+            maxLength={256}
+            value={password}
+            required
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+        <Action
+          focusId="login-submit"
+          tone="primary"
+          disabled={busy}
+          type="submit"
+        >
+          {t(busy ? "loading" : "signIn")}
+        </Action>
+        {error ? <Status error={error} /> : null}
+      </form>
+    </main>
+  );
+}
+
+function renderSection(
+  section: Section,
+  provider: Provider,
+  account: Account,
+  logout: () => void,
+) {
+  switch (section) {
+    case "home":
+      return <Home provider={provider} demo={demo} />;
+    case "live":
+      return <Live provider={provider} />;
+    case "guide":
+      return <Guide key="guide" provider={provider} archive={false} />;
+    case "archive":
+      return <Guide key="archive" provider={provider} archive />;
+    case "movies":
+      return (
+        <Catalogue
+          key="movies"
+          provider={provider}
+          section="movies"
+          kind="movie"
+        />
+      );
+    case "series":
+      return (
+        <Catalogue
+          key="series"
+          provider={provider}
+          section="series"
+          kind="series"
+        />
+      );
+    case "collections":
+      return (
+        <Catalogue
+          key="collections"
+          provider={provider}
+          section="collections"
+          kind="collection"
+        />
+      );
+    case "library":
+      return <LibraryPage provider={provider} />;
+    case "search":
+      return <Search provider={provider} />;
+    case "settings":
+      return <Settings provider={provider} account={account} logout={logout} />;
+  }
+}
+
+function App() {
+  const client = useQueryClient();
+  const [account, setAccount] = useState<Account | undefined>(
+    demo ? DEMO_ACCOUNT : undefined,
+  );
+  const [expired, setExpired] = useState(false);
+  const section = useApp((state) => state.section);
+  const overlays = useApp((state) => state.overlays);
+  const overlay = overlays[overlays.length - 1]?.overlay;
+  const focus = useApp((state) => state.focus);
+  useEffect(() => {
+    if (account) useApp.getState().loadLibrary(provider.id, account);
+  }, [account]);
+  useEffect(() => {
+    if (account) {
+      focusElement(focus, `nav-${section}`);
+      if (!overlay && focus === `nav-${section}`) window.scrollTo(0, 0);
+      return;
+    }
+    document.getElementById("login-username")?.focus();
+  }, [focus, account, overlay, section]);
+  useEffect(() => {
+    setNativeBackHandling(
+      Boolean(overlay) || Boolean(account && section !== "home"),
+    );
+  }, [account, overlay, section]);
+  useEffect(() => {
+    const back = () => {
+      if (
+        !document.fullscreenElement &&
+        (useApp.getState().section !== "home" ||
+          useApp.getState().overlays.length)
+      )
+        useApp.getState().back();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.repeat) return;
+      if (!(
+        event.key === "Escape" ||
+        event.key === "BrowserBack" ||
+        event.keyCode === 461 ||
+        event.key === "Backspace"
+      ))
+        return;
+      const element = event.target as HTMLElement | null;
+      if (
+        event.key === "Backspace" &&
+        element?.matches("input, textarea, [contenteditable]")
+      )
+        return;
+      if (document.fullscreenElement) return;
+      const state = useApp.getState();
+      if (!state.overlays.length && state.section === "home") {
+        if (
+          event.keyCode === 461 &&
+          (mode === "webos" || mode === "webos-demo")
+        ) {
+          const platform = (
+            window as Window & { webOS?: { platformBack(): void } }
+          ).webOS;
+          if (platform) platform.platformBack();
+          else window.close();
+        }
+        return;
+      }
+      event.preventDefault();
+      back();
+    };
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("rodnoe-back", back);
+    return () => {
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("rodnoe-back", back);
+    };
+  }, []);
+  useEffect(() => {
+    if (!account || demo) return;
+    return client.getQueryCache().subscribe((event) => {
+      if (
+        event.type !== "updated" ||
+        !(event.query.state.error instanceof ProviderError) ||
+        event.query.state.error.code !== "expired"
+      )
+        return;
+      queueMicrotask(() => {
+        setExpired(true);
+        setAccount(undefined);
+        client.clear();
+        useApp.getState().reset();
+        void provider.logout().catch(() => undefined);
+      });
+    });
+  }, [account, client]);
+  const logout = () => {
+    setAccount(undefined);
+    void client.cancelQueries();
+    client.clear();
+    useApp.getState().reset();
+    void provider.logout().catch(() => undefined);
+  };
+  if (!account)
+    return (
+      <>
+        {expired && <Status error={new ProviderError("expired")} />}
+        <Login
+          onLogin={(next) => {
+            setExpired(false);
+            setAccount(next);
+          }}
+        />
+      </>
+    );
+  return (
+    <>
+      <FocusScope.Provider value={!overlay}>
+        <div className={styles.shell} hidden={Boolean(overlay)}>
+          <Sidebar section={section} />
+          <main className={styles.main}>
+            {renderSection(section, provider, account, logout)}
+          </main>
+        </div>
+      </FocusScope.Provider>
+      {overlay?.kind === "details" && (
+        <Details
+          key={overlay.item.id}
+          item={overlay.item}
+          provider={provider}
+        />
+      )}
+      {overlay?.kind === "play" && (
+        <PlayerScreen playback={overlay.playback} provider={provider} />
+      )}
+    </>
+  );
+}
+
+init({
+  shouldFocusDOMNode: true,
+  domNodeFocusOptions: { preventScroll: true },
+  useGetBoundingClientRect: true,
+  shouldUseNativeEvents: true,
+});
+document.addEventListener("keydown", (event) => {
+  const active = event.target as HTMLElement | null;
+  if (active?.matches("input, textarea, select")) return;
+  if (event.key.startsWith("Arrow") || (event.key === "Enter" && event.repeat))
+    event.preventDefault();
+});
+document.addEventListener("focusin", (event) => {
+  const element = event.target as HTMLElement | null;
+  if (element?.matches("input, textarea, select")) pause();
+  else resume();
+});
+document.addEventListener("focusout", (event) => {
+  if ((event.target as HTMLElement | null)?.matches("input, textarea, select"))
+    resume();
+});
+createRoot(document.getElementById("root")!).render(
+  <QueryClientProvider client={queryClient}>
+    <App />
+  </QueryClientProvider>,
+);
