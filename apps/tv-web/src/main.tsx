@@ -59,6 +59,7 @@ import { useApp, type Section } from "./state";
 import styles from "./tv.module.css";
 
 const mode = import.meta.env.MODE;
+const fireTvVodTest = mode === "firetv-test";
 const demo =
   mode === "development" ||
   mode === "demo" ||
@@ -73,7 +74,9 @@ const provider = demo
         ? (scenario as FixtureScenario)
         : "normal",
     })
-  : createRodnoeProvider(isAndroidNative ? androidTransport : undefined);
+  : createRodnoeProvider(isAndroidNative ? androidTransport : undefined, {
+      fireTvVodTest: fireTvVodTest && isAndroidNative,
+    });
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } },
 });
@@ -259,6 +262,7 @@ function renderSection(
 }
 
 function App() {
+  const { t } = useTranslation();
   const client = useQueryClient();
   const [account, setAccount] = useState<Account | undefined>(
     demo ? DEMO_ACCOUNT : undefined,
@@ -358,6 +362,13 @@ function App() {
     useApp.getState().reset();
     void provider.logout().catch(() => undefined);
   };
+  if (fireTvVodTest && !isAndroidNative)
+    return (
+      <main className={styles.detail}>
+        <h1>Rodnoe TV</h1>
+        <p role="alert">{t("fireTvWebViewUnavailable")}</p>
+      </main>
+    );
   if (!account)
     return (
       <>

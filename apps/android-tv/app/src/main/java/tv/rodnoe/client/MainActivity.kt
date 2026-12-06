@@ -19,7 +19,9 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
+import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import androidx.media3.ui.PlayerView
 import androidx.webkit.JavaScriptReplyProxy
 import androidx.webkit.WebViewAssetLoader
@@ -31,6 +33,7 @@ import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.IOException
@@ -41,6 +44,8 @@ class MainActivity : ComponentActivity() {
     private companion object {
         const val APP_ORIGIN = "https://appassets.androidplatform.net"
         const val API_BASE = "https://core.rodnoe.tv/iptv/api/v1/json/"
+        const val FIRE_TV_VOD_HOST = "185.97.150.12"
+        const val FIRE_TV_VOD_PORT = 9274
         const val MAX_RESPONSE = 4L * 1024L * 1024L
         val allowedFields = mapOf(
             "login" to setOf("login", "pass"),
@@ -68,6 +73,20 @@ class MainActivity : ComponentActivity() {
         .followSslRedirects(false)
         .callTimeout(12, TimeUnit.SECONDS)
         .build()
+    private val fireTvVodHttp by lazy {
+        OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .readTimeout(20, TimeUnit.SECONDS)
+            .addInterceptor { chain ->
+                val url = chain.request().url
+                if (url.scheme != "http" || url.host != FIRE_TV_VOD_HOST || url.port != FIRE_TV_VOD_PORT ||
+                    url.username.isNotEmpty() || url.password.isNotEmpty()
+                ) throw IOException("Unapproved Fire TV VOD endpoint")
+                chain.proceed(chain.request())
+            }
+            .build()
+    }
     private val calls = ConcurrentHashMap<Long, Call>()
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var web: WebView
@@ -205,12 +224,23 @@ class MainActivity : ComponentActivity() {
     private fun startPlayer(fields: JSONObject): Boolean {
         val source = fields.optString("url")
         val uri = if (source == "./demo.webm") Uri.parse("asset:///demo.mp4") else Uri.parse(source)
-        if (source != "./demo.webm" && (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null)) return false
+        val isHttp = uri.scheme == "http"
+        if (isHttp) {
+            if (!BuildConfig.FIRE_TV_VOD_TEST || !fields.optBoolean("allowLegacyVod") || fields.optString("kind") != "vod") return false
+            val url = source.toHttpUrlOrNull() ?: return false
+            if (url.host != FIRE_TV_VOD_HOST || url.port != FIRE_TV_VOD_PORT ||
+                url.username.isNotEmpty() || url.password.isNotEmpty() || url.encodedQuery.isNullOrEmpty()
+            ) return false
+        } else if (source != "./demo.webm" && (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null)) {
+            return false
+        }
         closePlayer()
         val media = MediaItem.Builder().setUri(uri).apply {
             if (fields.optString("format") == "hls") setMimeType(MimeTypes.APPLICATION_M3U8)
         }.build()
-        val exo = ExoPlayer.Builder(this).build()
+        val builder = ExoPlayer.Builder(this)
+        if (isHttp) builder.setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(fireTvVodHttp)))
+        val exo = builder.build()
         player = exo
         playerView.player = exo
         exo.setAudioAttributes(AudioAttributes.DEFAULT, true)

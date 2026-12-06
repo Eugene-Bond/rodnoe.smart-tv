@@ -147,6 +147,43 @@ describe("documented Client API", () => {
       }),
     ).toThrow(/^parental$/);
   });
+
+  it("only exposes authorized HTTP VOD from the verified Fire TV media server", async () => {
+    const vod = { kind: "vod", id: "8" } as const;
+    const approvedUrl = "http://185.97.150.12:9274/video?token=fixture";
+    let url = approvedUrl;
+    const transport: Transport = async (command) => {
+      if (command === "login") return { sid: "session" };
+      if (command === "get_account_info") return { account: {} };
+      return { url };
+    };
+    const standard = createRodnoeProvider(transport);
+    const fireTv = createRodnoeProvider(transport, { fireTvVodTest: true });
+    await Promise.all([standard.login(credentials), fireTv.login(credentials)]);
+    await expect(standard.resolve(vod)).rejects.toMatchObject({
+      code: "insecureStream",
+    });
+    await expect(fireTv.resolve(vod)).resolves.toMatchObject({
+      url: approvedUrl,
+    });
+    await expect(
+      fireTv.resolve({ kind: "live", id: "8" }),
+    ).rejects.toMatchObject({ code: "insecureStream" });
+    for (const alternate of [
+      "http://185.97.150.12:1234/video?token=fixture",
+      "http://example.test/video?token=fixture",
+    ]) {
+      url = alternate;
+      await expect(fireTv.resolve(vod)).rejects.toMatchObject({
+        code: "unapprovedVodServer",
+      });
+    }
+    url = "https://example.test/video.mp4?token=fixture";
+    await expect(fireTv.resolve(vod)).resolves.toMatchObject({
+      url,
+      format: "file",
+    });
+  });
 });
 
 describe("session management", () => {

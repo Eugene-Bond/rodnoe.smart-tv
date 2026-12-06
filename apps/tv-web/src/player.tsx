@@ -436,10 +436,12 @@ function NativeVideo({
   stream,
   playback,
   retry,
+  allowLegacyVod,
 }: {
   stream: Stream;
   playback: Playback;
   retry: () => void;
+  allowLegacyVod: boolean;
 }) {
   const [error, setError] = useState<unknown>();
   useEffect(() => {
@@ -456,7 +458,7 @@ function NativeVideo({
     window.addEventListener("rodnoe-progress", position);
     window.addEventListener("rodnoe-playbackError", fail);
     void androidPlayer
-      .start(stream.url, stream.format, playback.resume)
+      .start(stream, playback.request.kind, playback.resume, allowLegacyVod)
       .catch((error: unknown) => {
         if (active) setError(error);
       });
@@ -466,7 +468,7 @@ function NativeVideo({
       window.removeEventListener("rodnoe-playbackError", fail);
       androidPlayer.stop();
     };
-  }, [stream, playback]);
+  }, [stream, playback, allowLegacyVod]);
   return (
     <div className={styles.playerStatus}>
       <Status
@@ -490,6 +492,7 @@ export function PlayerScreen({
   const [submitted, setSubmitted] = useState("");
   const [retry, setRetry] = useState(0);
   const [current, setCurrent] = useState(playback);
+  const [approvedLegacyRequest, setApprovedLegacyRequest] = useState("");
   const requestKey = `${playbackKey(current.request)}:${retry}:${Boolean(submitted)}`;
   const [resolved, setResolved] = useState<{
     key: string;
@@ -498,6 +501,9 @@ export function PlayerScreen({
   }>();
   const result: { stream?: Stream; error?: unknown } =
     resolved?.key === requestKey ? resolved : {};
+  const legacyVod = result.stream?.url.startsWith("http://") === true;
+  const legacyApproved = legacyVod && approvedLegacyRequest === requestKey;
+  const needsLegacyApproval = legacyVod && !legacyApproved;
   const setResult = (value: { stream?: Stream; error?: unknown }) =>
     setResolved({ key: requestKey, ...value });
   const queryClient = useQueryClient();
@@ -588,7 +594,8 @@ export function PlayerScreen({
   };
   useEffect(() => {
     if (parental) focusElement("pin-input");
-  }, [parental]);
+    if (needsLegacyApproval) focusElement("legacy-vod-accept");
+  }, [parental, needsLegacyApproval]);
   const retryPlayback = (position?: number) => {
     if (
       current.request.kind !== "live" &&
@@ -603,12 +610,14 @@ export function PlayerScreen({
   return (
     <main className={styles.player} aria-label={t("player")}>
       {result.stream &&
+        !needsLegacyApproval &&
         (isAndroidNative ? (
           <NativeVideo
             key={playbackKey(current.request)}
             stream={result.stream}
             playback={current}
             retry={retryPlayback}
+            allowLegacyVod={legacyApproved}
           />
         ) : (
           <Video
@@ -675,6 +684,19 @@ export function PlayerScreen({
       {changeFavorite.error && (
         <div className={styles.playerStatus}>
           <Status error={changeFavorite.error} />
+        </div>
+      )}
+      {needsLegacyApproval && (
+        <div className={styles.playerStatus}>
+          <div className={styles.pinPanel}>
+            <p>{t("fireTvLegacyVodNotice")}</p>
+            <Action
+              focusId="legacy-vod-accept"
+              onClick={() => setApprovedLegacyRequest(requestKey)}
+            >
+              {t("playOverHttp")}
+            </Action>
+          </div>
         </div>
       )}
       {!result.stream && (

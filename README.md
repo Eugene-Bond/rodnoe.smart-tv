@@ -36,6 +36,17 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 `pnpm build:android:demo` generates fixture assets for the same native app. Rebuild the subscriber assets before creating a release bundle. Configure your own signing credentials for release distribution.
 
+**Fire TV VOD test.** The separate debug-signed APK targets Android-based Fire OS devices at API 25 or later. Each HTTP-only VOD title asks for approval before opening the native player. Provider authentication and PIN validation continue over HTTPS.
+
+```sh
+pnpm build:firetv:assets
+cd apps/android-tv
+./gradlew --no-daemon assembleFireTvTest
+adb install -r app/build/outputs/apk/fireTvTest/app-fireTvTest.apk
+```
+
+Open **Rodnoe TV VOD Test** from the Fire TV apps list. See [Amazon’s sideloading guide](https://developer.amazon.com/docs/fire-tv/installing-and-running-your-app).
+
 **LG webOS.** Use the official `@webos-tools/cli` 3.2.6. Enable Developer Mode on the TV and configure the device using `ares-setup-device`.
 
 ```sh

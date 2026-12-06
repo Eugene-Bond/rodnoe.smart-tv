@@ -8,10 +8,12 @@
 
 The Rodnoe.TV endpoint allowed the local browser test origin through CORS and accepted an authenticated sign-in. Packaged TV origins still need verification.
 
+The separate Fire TV APK targets Android-based Fire OS 6 or later. It requires the Amazon WebView to support AndroidX WebKit messaging. The APK enables HTTP only for VOD from the verified Rodnoe.TV media server, after the viewer approves the individual stream. The native player uses a restricted media client with redirects disabled. Physical Fire TV playback, seeking, and remote operation still require verification. See [Amazon’s Fire TV device list](https://developer.amazon.com/docs/device-specs/identify-fire-tv-devices).
+
 LG packaged apps cannot use HTTP cookies. Verify the form-encoded session parameter on a packaged physical TV. HTTPS stream URLs are currently required by the app. Provider example URLs using HTTP are historical samples. See [web engine](https://webostv.developer.lge.com/develop/specifications/web-api-and-web-engine), [LG streaming support](https://webostv.developer.lge.com/develop/specifications/streaming-protocol-drm), and [provider HLS/PSTS guide](https://file-teleport.com/iptv/core/files/API_HLS.pdf).
 
 ## Subscriber playback observations
 
 - Browser sign-in, live TV, and catch-up archive played with the project-specific provider endpoint.
-- Authorized API checks for a movie and an episode returned signed HTTP-only links. The tested host rejected TLS on the advertised port and refused connections on 443. Adding the HLS format hint returned the same HTTP transport. The player reports this as a provider stream limitation. VOD playback requires a working HTTPS URL from the provider.
+- Authorized API checks for a movie and an episode returned signed HTTP-only links. The tested host rejected TLS on the advertised port and refused connections on 443. Adding the HLS format hint returned the same HTTP transport. Standard browser and TV builds require a working HTTPS VOD URL from the provider.
 - The catalogue returned image paths on the API host with an HTTP scheme. The same image paths responded over HTTPS. Public `/img/` artwork on that host is loaded over HTTPS.

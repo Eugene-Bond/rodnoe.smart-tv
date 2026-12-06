@@ -17,3 +17,9 @@ On macOS 27, if Playwright's Firefox cannot create a profile, use an isolated ap
 ```sh
 RODNOE_PLAYWRIGHT_FIREFOX_HOME="$(mktemp -d)" pnpm test:e2e
 ```
+
+## Fire TV VOD test
+
+The test subscription returned MPEG-TS containing H.264 video and AAC audio in an HTTP byte-range probe. A simulated native bridge check verified parental PIN entry, the playback approval prompt, and denial of a different HTTP origin. Standard browser builds still reject HTTP playback.
+
+The Fire TV APK's v2 signature, API 25 minimum, both launcher categories, scoped network policy, and bundled frontend were verified. The standard Android APK built with its HTTPS-only policy. Installation and end-to-end playback on a Fire TV Stick are pending.

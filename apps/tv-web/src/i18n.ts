@@ -108,6 +108,13 @@ const en = {
     "This stream is unavailable in a supported secure format on this device.",
   error_insecureStream:
     "Rodnoe.TV supplied an HTTP-only stream for this title. Playback requires an HTTPS stream from the provider.",
+  error_unapprovedVodServer:
+    "Rodnoe.TV used a different HTTP video server. This Fire TV test build can only play from the verified server.",
+  fireTvWebViewUnavailable:
+    "This Fire TV WebView cannot start the native player. Check for a Fire OS update.",
+  fireTvLegacyVodNotice:
+    "Rodnoe.TV delivers this title over HTTP. The signed playback link will travel unencrypted.",
+  playOverHttp: "Play over HTTP",
   error_provider: "The provider could not complete the request.",
   playbackError: "The video could not play on this device.",
   error_browserNetwork:
@@ -220,6 +227,13 @@ const ru: Record<keyof typeof en, string> = {
     "На этом устройстве нет поддерживаемого безопасного формата для этого потока.",
   error_insecureStream:
     "Родное ТВ предоставило для этого материала поток только по HTTP. Для воспроизведения нужен поток по HTTPS.",
+  error_unapprovedVodServer:
+    "Родное ТВ выбрало другой HTTP-сервер. Эта тестовая сборка для Fire TV поддерживает только проверенный сервер.",
+  fireTvWebViewUnavailable:
+    "WebView на этом устройстве не может запустить видеоплеер. Проверьте, есть ли обновление Fire OS.",
+  fireTvLegacyVodNotice:
+    "Родное ТВ передаёт этот материал по HTTP. Ссылка для воспроизведения будет передана без шифрования.",
+  playOverHttp: "Смотреть по HTTP",
   error_provider: "Провайдер не смог выполнить запрос.",
   playbackError: "На этом устройстве не удалось воспроизвести видео.",
   error_browserNetwork:

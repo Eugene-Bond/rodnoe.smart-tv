@@ -138,6 +138,7 @@ export type ErrorCode =
   | "invalidResponse"
   | "unsupported"
   | "insecureStream"
+  | "unapprovedVodServer"
   | "provider";
 
 export class ProviderError extends Error {

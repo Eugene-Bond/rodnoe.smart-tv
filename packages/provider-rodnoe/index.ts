@@ -65,6 +65,7 @@ const id = (value: unknown) => string(value) ?? number(value)?.toString();
 const flag = (value: unknown) => value === true || value === 1 || value === "1";
 
 const apiOrigin = new URL(API_BASE).origin;
+const fireTvVodOrigin = "http://185.97.150.12:9274";
 
 function providerUrl(value: unknown): URL | undefined {
   const source = string(value);
@@ -192,6 +193,7 @@ function favorites(response: WireObject): string[] {
 
 export function createRodnoeProvider(
   transport: Transport = postTransport(),
+  options: { fireTvVodTest?: boolean } = {},
 ): Provider {
   const session = new SessionManager(boundedTransport(transport));
   let loginInFlight: ReturnType<Provider["login"]> | undefined;
@@ -330,8 +332,14 @@ export function createRodnoeProvider(
       const url = providerUrl(response.url);
       if (!url)
         throw new ProviderError(response.url ? "unsupported" : "unavailable");
-      if (url.protocol === "http:") throw new ProviderError("insecureStream");
-      if (url.protocol !== "https:") throw new ProviderError("unsupported");
+      if (url.protocol === "http:") {
+        if (!options.fireTvVodTest || request.kind !== "vod")
+          throw new ProviderError("insecureStream");
+        if (url.origin !== fireTvVodOrigin)
+          throw new ProviderError("unapprovedVodServer");
+      } else if (url.protocol !== "https:") {
+        throw new ProviderError("unsupported");
+      }
       const path = url.pathname.toLowerCase();
       return {
         url: url.href,

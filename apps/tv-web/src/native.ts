@@ -1,4 +1,8 @@
-import { ProviderError } from "../../../packages/provider-core";
+import {
+  ProviderError,
+  type PlaybackRequest,
+  type Stream,
+} from "../../../packages/provider-core";
 import type { Transport } from "../../../packages/provider-rodnoe/transport";
 
 type BridgeMessage = {
@@ -84,8 +88,12 @@ function send(
 export const androidTransport: Transport = (command, fields, signal) =>
   send("provider", { command, fields }, signal);
 export const androidPlayer = {
-  start: (url: string, format: string, resume?: number) =>
-    send("play", { url, format, resume }),
+  start: (
+    stream: Stream,
+    kind: PlaybackRequest["kind"],
+    resume: number | undefined,
+    allowLegacyVod: boolean,
+  ) => send("play", { ...stream, kind, resume, allowLegacyVod }),
   stop: () => {
     void send("stop", {}).catch(() => undefined);
   },
