@@ -28,4 +28,6 @@ The first physical test on a Fire TV Stick with API 30 confirmed live TV playbac
 
 The third test APK installed on the same Stick and played live TV, the movie from the first report, and a Discovery programme from the previous day. The native player rendered new frames after both 60-second remote skips. The Fire TV layout applied a five-percent inset at each edge, and D-pad focus reached visible items at the bottom of the navigation menu. All 27 cross-browser tests passed.
 
+The fourth APK restored a live Rodnoe.TV sign-in after the Fire TV process restarted. A simulated provider PIN challenge on the Stick verified that the PIN was saved and reused across the restart. Both values were protected by Android Keystore, and signing out removed the encrypted record. The automated bridge test covers a temporary sign-in failure, replacement of a rejected PIN, and sign-out while offline.
+
 A follow-up on Discovery found that «Реставраторы», season 2 episode 9, stalled about six seconds into playback. «Как это устроено?», season 13 episode 9, played on the same APK. It advanced steadily before the skip and after each 60-second skip. The app requested a later archive timestamp on fast-forward and an earlier timestamp on rewind.

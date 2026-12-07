@@ -43,10 +43,12 @@ import okhttp3.Response
 import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import org.json.JSONTokener
+import java.io.ByteArrayInputStream
 import java.io.IOException
 import java.net.Inet4Address
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
@@ -57,6 +59,7 @@ class MainActivity : ComponentActivity() {
         const val FIRE_TV_VOD_PORT = 9274
         const val ARCHIVE_SKIP_SECONDS = 60L
         const val MAX_RESPONSE = 4L * 1024L * 1024L
+        val accessWorker = Executors.newSingleThreadExecutor()
         val allowedFields = mapOf(
             "login" to setOf("login", "pass"),
             "logout" to setOf("sid"),
@@ -127,6 +130,7 @@ class MainActivity : ComponentActivity() {
             url.username.isEmpty() && url.password.isEmpty()
 
     private val calls = ConcurrentHashMap<Long, Call>()
+    private val savedAccess by lazy { SavedAccessStore(applicationContext) }
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var web: WebView
     private lateinit var playerView: PlayerView
@@ -191,8 +195,12 @@ class MainActivity : ComponentActivity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
                 request.isForMainFrame && !isLocalPage(request.url)
 
-            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? =
-                if (isLocalPage(request.url)) assetLoader.shouldInterceptRequest(request.url) else null
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (request.url.host != "appassets.androidplatform.net") return null
+                // This origin is reserved for bundled assets and the local native bridge.
+                return request.url.takeIf(::isLocalPage)?.let(assetLoader::shouldInterceptRequest)
+                    ?: WebResourceResponse("text/plain", "UTF-8", 404, "Not Found", emptyMap(), ByteArrayInputStream(byteArrayOf()))
+            }
         }
         if (WebViewFeature.isFeatureSupported(WebViewFeature.WEB_MESSAGE_LISTENER)) {
             WebViewCompat.addWebMessageListener(web, "RodnoeNative", setOf(APP_ORIGIN)) { _, message, source, isMainFrame, proxy ->
@@ -216,12 +224,42 @@ class MainActivity : ComponentActivity() {
         when (request.optString("method")) {
             "backState" -> { handlesBack = fields.optBoolean("enabled"); if (id >= 0) respond(proxy, id, true) }
             "provider" -> if (id >= 0) requestProvider(id, fields, proxy)
+            "readSavedAccess" -> if (id >= 0) accessRequest(id, proxy) { read() ?: JSONObject.NULL }
+            "saveAccount" -> if (id >= 0) accessRequest(id, proxy) {
+                val username = fields.opt("username") as? String
+                val password = fields.opt("password") as? String
+                require(!username.isNullOrBlank() && username.length <= 128 && !password.isNullOrEmpty() && password.length <= 256)
+                rememberAccount(username, password)
+            }
+            "savePin" -> if (id >= 0) accessRequest(id, proxy) {
+                val username = fields.opt("username") as? String
+                val pin = fields.opt("pin")
+                require(!username.isNullOrBlank() && username.length <= 128)
+                require(pin == JSONObject.NULL || (pin is String && pin.length in 1..32))
+                rememberPin(username, pin as? String)
+                true
+            }
+            "clearSavedAccess" -> if (id >= 0) accessRequest(id, proxy) { clear(); true }
             "cancel" -> calls.remove(fields.optLong("id", -1))?.cancel()
             "play" -> if (id >= 0) {
                 if (startPlayer(fields)) respond(proxy, id, true) else respond(proxy, id, error = "unsupported")
             }
             "stop" -> { closePlayer(); if (id >= 0) respond(proxy, id, true) }
             else -> if (id >= 0) respond(proxy, id, error = "unsupported")
+        }
+    }
+
+    private fun accessRequest(id: Long, proxy: JavaScriptReplyProxy, operation: SavedAccessStore.() -> Any) {
+        accessWorker.execute {
+            val result = try {
+                savedAccess.operation()
+            } catch (_: Exception) {
+                null
+            }
+            runOnUiThread {
+                if (result == null) respond(proxy, id, error = "storage")
+                else respond(proxy, id, result)
+            }
         }
     }
 

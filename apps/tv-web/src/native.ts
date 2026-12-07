@@ -1,5 +1,6 @@
 import {
   ProviderError,
+  type Credentials,
   type PlaybackRequest,
   type Stream,
 } from "../../../packages/provider-core";
@@ -87,6 +88,35 @@ function send(
 
 export const androidTransport: Transport = (command, fields, signal) =>
   send("provider", { command, fields }, signal);
+
+type SavedAccess = Credentials & { pin?: string };
+
+export const androidAccess = {
+  read: () => send("readSavedAccess", {}) as Promise<SavedAccess | null>,
+  saveAccount: (credentials: Credentials) =>
+    send("saveAccount", credentials) as Promise<{ pin?: string }>,
+  clear: () => send("clearSavedAccess", {}),
+};
+
+export type PinMemory = {
+  read(): string | undefined;
+  update(pin: string | undefined): void;
+};
+
+export function createPinMemory(username: string, initial?: string): PinMemory {
+  let saved = initial;
+  return {
+    read: () => saved,
+    update(pin) {
+      if (pin === saved) return;
+      saved = pin;
+      void send("savePin", { username, pin: pin ?? null }).catch(
+        () => undefined,
+      );
+    },
+  };
+}
+
 export const androidPlayer = {
   start: (
     stream: Stream,

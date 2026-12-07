@@ -16,12 +16,13 @@ import {
   Settings as SettingsIcon,
   TvMinimal,
 } from "lucide-react";
-import { useEffect, useState, type FormEvent } from "react";
+import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
 import {
   ProviderError,
   type Account,
+  type Credentials,
   type Provider,
 } from "../../../packages/provider-core";
 import { createRodnoeProvider } from "../../../packages/provider-rodnoe";
@@ -40,9 +41,12 @@ import {
 } from "./components";
 import "./i18n";
 import {
+  androidAccess,
   androidTransport,
+  createPinMemory,
   isAndroidNative,
   setNativeBackHandling,
+  type PinMemory,
 } from "./native";
 import { Details, PlayerScreen } from "./player";
 import {
@@ -65,6 +69,7 @@ const demo =
   mode === "demo" ||
   mode === "webos-demo" ||
   mode === "android-demo";
+const rememberAccess = isAndroidNative && !demo;
 const scenarios = ["normal", "empty", "network", "expired", "large"];
 const scenario =
   new URLSearchParams(location.search).get("scenario") ?? "normal";
@@ -147,31 +152,115 @@ function Sidebar({ section }: { section: Section }) {
   );
 }
 
-function Login({ onLogin }: { onLogin: (account: Account) => void }) {
+type Access = { account: Account; pins?: PinMemory; saveFailed?: boolean };
+
+function Login({
+  expired,
+  onLogin,
+}: {
+  expired: boolean;
+  onLogin: (access: Access) => void;
+}) {
   const { t } = useTranslation();
   const [username, setUsername] = useState("");
   const [password, setPassword] = useState("");
   const [error, setError] = useState<unknown>();
   const [busy, setBusy] = useState(false);
+  const [restoring, setRestoring] = useState(rememberAccess && !expired);
+  const [canRetrySaved, setCanRetrySaved] = useState(rememberAccess && expired);
+  const restore = useCallback(async () => {
+    setRestoring(true);
+    setError(undefined);
+    try {
+      const saved = await androidAccess.read();
+      if (!saved) {
+        setCanRetrySaved(false);
+        return;
+      }
+      try {
+        const account = await provider.login(saved);
+        onLogin({ account, pins: createPinMemory(saved.username, saved.pin) });
+      } catch (failure) {
+        if (
+          failure instanceof ProviderError &&
+          failure.code === "credentials"
+        ) {
+          setUsername(saved.username);
+          setCanRetrySaved(false);
+          await androidAccess.clear();
+        } else {
+          setCanRetrySaved(true);
+        }
+        setError(failure);
+      }
+    } catch (failure) {
+      setError(failure);
+    } finally {
+      setRestoring(false);
+    }
+  }, [onLogin]);
+  useEffect(() => {
+    if (rememberAccess && !expired) void restore();
+  }, [expired, restore]);
+  useEffect(() => {
+    if (!restoring)
+      focusElement(canRetrySaved ? "login-retry-saved" : "login-user");
+  }, [restoring, canRetrySaved]);
+
+  const signIn = async (credentials: Credentials) => {
+    let account: Account;
+    try {
+      account = await provider.login(credentials);
+    } catch (failure) {
+      setError(failure);
+      setPassword("");
+      return;
+    }
+    if (!rememberAccess) {
+      onLogin({ account });
+      return;
+    }
+    try {
+      const { pin } = await androidAccess.saveAccount(credentials);
+      onLogin({ account, pins: createPinMemory(credentials.username, pin) });
+    } catch {
+      onLogin({ account, saveFailed: true });
+    }
+  };
   const submit = (event: FormEvent) => {
     event.preventDefault();
     if (busy) return;
     setBusy(true);
     setError(undefined);
-    void provider
-      .login({ username, password })
-      .then(onLogin, (failure: unknown) => {
-        setError(failure);
-        setPassword("");
-      })
-      .finally(() => setBusy(false));
+    void signIn({ username: username.trim(), password }).finally(() =>
+      setBusy(false),
+    );
   };
+  if (restoring)
+    return (
+      <main className={styles.login}>
+        <div className={styles.loginPanel}>
+          <Brand />
+          <Status loading text={t("restoringSignIn")} />
+        </div>
+      </main>
+    );
   return (
     <main className={styles.login}>
       <form className={styles.loginPanel} onSubmit={submit}>
         <Brand />
         <h1>{t("signIn")}</h1>
         <p>{t(demo ? "demoSignIn" : "signInText")}</p>
+        {expired && !error && <Status error={new ProviderError("expired")} />}
+        {canRetrySaved && (
+          <Action
+            focusId="login-retry-saved"
+            disabled={busy}
+            onClick={() => void restore()}
+          >
+            {t("retrySavedSignIn")}
+          </Action>
+        )}
         <label className={styles.field}>
           {t("username")}
           <FocusInput
@@ -214,7 +303,7 @@ function renderSection(
   section: Section,
   provider: Provider,
   account: Account,
-  logout: () => void,
+  logout: () => Promise<void>,
 ) {
   switch (section) {
     case "home":
@@ -264,10 +353,15 @@ function renderSection(
 function App() {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const [account, setAccount] = useState<Account | undefined>(
-    demo ? DEMO_ACCOUNT : undefined,
+  const [access, setAccess] = useState<Access | undefined>(
+    demo ? { account: DEMO_ACCOUNT } : undefined,
   );
+  const account = access?.account;
   const [expired, setExpired] = useState(false);
+  const signedIn = useCallback((next: Access) => {
+    setExpired(false);
+    setAccess(next);
+  }, []);
   const section = useApp((state) => state.section);
   const overlays = useApp((state) => state.overlays);
   const overlay = overlays[overlays.length - 1]?.overlay;
@@ -281,7 +375,6 @@ function App() {
       if (!overlay && focus === `nav-${section}`) window.scrollTo(0, 0);
       return;
     }
-    document.getElementById("login-username")?.focus();
   }, [focus, account, overlay, section]);
   useEffect(() => {
     setNativeBackHandling(
@@ -348,19 +441,20 @@ function App() {
         return;
       queueMicrotask(() => {
         setExpired(true);
-        setAccount(undefined);
+        setAccess(undefined);
         client.clear();
         useApp.getState().reset();
         void provider.logout().catch(() => undefined);
       });
     });
   }, [account, client]);
-  const logout = () => {
-    setAccount(undefined);
+  const logout = async () => {
+    if (rememberAccess) await androidAccess.clear();
     void client.cancelQueries();
     client.clear();
     useApp.getState().reset();
     void provider.logout().catch(() => undefined);
+    setAccess(undefined);
   };
   if (fireTvVodTest && !isAndroidNative)
     return (
@@ -369,24 +463,14 @@ function App() {
         <p role="alert">{t("fireTvWebViewUnavailable")}</p>
       </main>
     );
-  if (!account)
-    return (
-      <>
-        {expired && <Status error={new ProviderError("expired")} />}
-        <Login
-          onLogin={(next) => {
-            setExpired(false);
-            setAccount(next);
-          }}
-        />
-      </>
-    );
+  if (!account) return <Login expired={expired} onLogin={signedIn} />;
   return (
     <>
       <FocusScope.Provider value={!overlay}>
         <div className={styles.shell} hidden={Boolean(overlay)}>
           <Sidebar section={section} />
           <main className={styles.main}>
+            {access.saveFailed && <Status error text={t("error_saveSignIn")} />}
             {renderSection(section, provider, account, logout)}
           </main>
         </div>
@@ -402,7 +486,11 @@ function App() {
         <Programme program={overlay.program} channel={overlay.channel} />
       )}
       {overlay?.kind === "play" && (
-        <PlayerScreen playback={overlay.playback} provider={provider} />
+        <PlayerScreen
+          playback={overlay.playback}
+          provider={provider}
+          pins={access.pins}
+        />
       )}
     </>
   );

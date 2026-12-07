@@ -8,6 +8,8 @@
 
 The Rodnoe.TV endpoint allowed the local browser test origin through CORS and accepted an authenticated sign-in. Packaged TV origins still need verification.
 
+Android and Fire TV restore the most recent successful sign-in on launch and reuse a saved parental PIN when the provider requests it. If the PIN changes, the app asks for the new one. Sign-out removes both from the device.
+
 The separate Fire TV APK targets Android-based Fire OS 6 or later. It requires the Amazon WebView to support AndroidX WebKit messaging. The APK enables HTTP only for VOD from the verified Rodnoe.TV media server after the viewer approves playback. The app obtains a fresh signed URL after approval. The approved HTTP VOD client opens the media with a byte-range request and follows a bounded number of redirects within the verified origin. The Fire TV variant prefers IPv4 for its HTTPS provider requests. Discovery catch-up exposes a short HLS window. The Fire TV player moves 60 seconds by requesting a fresh stream at the new programme timestamp. The interface uses a five-percent safe area on each edge. See [Amazon’s Fire TV device list](https://developer.amazon.com/docs/device-specs/identify-fire-tv-devices).
 
 LG packaged apps cannot use HTTP cookies. Verify the form-encoded session parameter on a packaged physical TV. HTTPS stream URLs are currently required by the app. Provider example URLs using HTTP are historical samples. See [web engine](https://webostv.developer.lge.com/develop/specifications/web-api-and-web-engine), [LG streaming support](https://webostv.developer.lge.com/develop/specifications/streaming-protocol-drm), and [provider HLS/PSTS guide](https://file-teleport.com/iptv/core/files/API_HLS.pdf).

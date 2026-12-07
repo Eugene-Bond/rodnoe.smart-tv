@@ -934,7 +934,7 @@ export function Settings({
 }: {
   provider: Provider;
   account: Account;
-  logout: () => void;
+  logout: () => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
   const [confirmClear, setConfirmClear] = useState(false);
@@ -947,15 +947,21 @@ export function Settings({
     mutationFn: (id: string) => provider.updateServer(id),
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["settings"] }),
   });
+  const signOut = useMutation({ mutationFn: logout, networkMode: "always" });
   return (
     <div className={styles.page}>
       <h1>{t("settings")}</h1>
       <section className={styles.settingsPanel}>
         <h2>{t("account")}</h2>
         <p>{account.displayName}</p>
-        <Action focusId="logout" onClick={logout}>
+        <Action
+          focusId="logout"
+          disabled={signOut.isPending}
+          onClick={() => signOut.mutate()}
+        >
           {t("signOut")}
         </Action>
+        {signOut.error && <Status error text={t("error_clearSignIn")} />}
       </section>
       <section className={styles.settingsPanel}>
         <h2>{t("language")}</h2>

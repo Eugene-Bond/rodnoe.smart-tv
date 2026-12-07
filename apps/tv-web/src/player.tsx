@@ -28,7 +28,7 @@ import {
   focusElement,
   Status,
 } from "./components";
-import { androidPlayer, isAndroidNative } from "./native";
+import { androidPlayer, isAndroidNative, type PinMemory } from "./native";
 import { Catalogue, channelsKey, favoritesKey } from "./screens";
 import { livePlayback, useApp, type Playback } from "./state";
 import {
@@ -513,9 +513,11 @@ function NativeVideo({
 export function PlayerScreen({
   playback,
   provider,
+  pins,
 }: {
   playback: Playback;
   provider: Provider;
+  pins?: PinMemory;
 }) {
   const { t } = useTranslation();
   const [pin, setPin] = useState("");
@@ -574,23 +576,38 @@ export function PlayerScreen({
       archiveOffset && request.kind === "archive"
         ? { ...request, start: request.start + archiveOffset * 1000 }
         : request;
-    void provider
-      .resolve(
-        submitted ? { ...requested, pin: submitted } : requested,
+    const resolveStream = (pin?: string) =>
+      provider.resolve(
+        pin ? { ...requested, pin } : requested,
         controller.signal,
-      )
-      .then(
-        (stream) => {
-          if (!controller.signal.aborted)
-            setResolved({ key: requestKey, stream });
-        },
-        (error: unknown) => {
-          if (!controller.signal.aborted)
-            setResolved({ key: requestKey, error });
-        },
       );
+    const isParental = (error: unknown) =>
+      error instanceof ProviderError && error.code === "parental";
+    const resolve = async () => {
+      let attemptedPin = submitted || undefined;
+      try {
+        const stream = await resolveStream(attemptedPin).catch(
+          (error: unknown) => {
+            if (controller.signal.aborted || attemptedPin || !isParental(error))
+              throw error;
+            attemptedPin = pins?.read();
+            if (!attemptedPin) throw error;
+            return resolveStream(attemptedPin);
+          },
+        );
+        if (controller.signal.aborted) return;
+        if (attemptedPin) pins?.update(attemptedPin);
+        setResolved({ key: requestKey, stream });
+      } catch (error) {
+        if (controller.signal.aborted) return;
+        if (attemptedPin && isParental(error) && attemptedPin === pins?.read())
+          pins?.update(undefined);
+        setResolved({ key: requestKey, error });
+      }
+    };
+    void resolve();
     return () => controller.abort();
-  }, [current, submitted, requestKey, provider, archiveOffset]);
+  }, [current, submitted, requestKey, provider, archiveOffset, pins]);
 
   useEffect(() => {
     if (!useArchiveStart || current.request.kind !== "archive") return;
