@@ -2,6 +2,30 @@
 
 A client-side TV and OTT app for desktop browsers, Android TV, Google TV, and LG webOS. It uses the official Rodnoe.TV / FILE-TELEPORT API and plays media directly from each viewer’s device. Hosting the browser version only requires a static HTTPS site.
 
+## Screenshots
+
+Captured on Fire TV with the English interface and live Rodnoe.TV listings. Movie and TV series titles and artwork are generic examples.
+
+**Home**
+
+![Rodnoe TV home with a featured movie and a row of live channels](docs/screenshots/home.png)
+
+**Live TV**
+
+![Live TV channel grid with station logos and current programmes](docs/screenshots/live-tv.png)
+
+**TV Guide**
+
+![TV programme schedule with channel rows and a current-time marker](docs/screenshots/tv-guide.png)
+
+**Movies**
+
+![Movie catalogue with poster cards and genre filters](docs/screenshots/movies.png)
+
+**TV Series**
+
+![TV series catalogue with poster cards and genre filters](docs/screenshots/tv-series.png)
+
 ## Run the browser app
 
 Use Node `24.22.3` and pnpm `10.12.2`.
