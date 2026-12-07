@@ -98,6 +98,13 @@ export const androidAccess = {
   clear: () => send("clearSavedAccess", {}),
 };
 
+export const fireTvScreen = {
+  available: isAndroidNative && import.meta.env.MODE === "firetv-test",
+  readMargin: () => send("getScreenMargin", {}) as Promise<number>,
+  setMargin: (margin: number) =>
+    send("setScreenMargin", { margin }) as Promise<number>,
+};
+
 export type PinMemory = {
   read(): string | undefined;
   update(pin: string | undefined): void;

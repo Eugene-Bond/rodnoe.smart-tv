@@ -83,6 +83,7 @@ export function Details({
       </div>
       <Action
         focusId="detail-back"
+        data-scroll-start
         tone="plain"
         onClick={useApp.getState().back}
       >

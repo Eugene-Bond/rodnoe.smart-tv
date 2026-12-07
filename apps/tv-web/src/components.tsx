@@ -38,6 +38,14 @@ export function focusElement(id: string, fallback?: string) {
 
 export const FocusScope = createContext(true);
 
+function revealFocus(element: HTMLElement) {
+  element.scrollIntoView({ block: "nearest", inline: "nearest" });
+  if (element.closest("[data-scroll-start]")) {
+    const area = element.closest<HTMLElement>("[data-focus-scroll]");
+    if (area) area.scrollTop = 0;
+  }
+}
+
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   focusId: string;
   selected?: boolean;
@@ -65,10 +73,7 @@ export function FocusButton({
       data-selected={selected ? "true" : undefined}
       onFocus={(event) => {
         if (getCurrentFocusKey() !== focusId) focusSelf();
-        event.currentTarget.scrollIntoView({
-          block: "nearest",
-          inline: "nearest",
-        });
+        revealFocus(event.currentTarget);
       }}
       onClick={onClick}
     >
@@ -106,10 +111,7 @@ export function FocusInput({
       ref={ref}
       onFocus={(event) => {
         if (getCurrentFocusKey() !== focusId) focusSelf();
-        event.currentTarget.scrollIntoView({
-          block: "nearest",
-          inline: "nearest",
-        });
+        revealFocus(event.currentTarget);
       }}
       onKeyDown={(event) => {
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -138,10 +140,7 @@ export function FocusSelect({
       ref={ref}
       onFocus={(event) => {
         if (getCurrentFocusKey() !== focusId) focusSelf();
-        event.currentTarget.scrollIntoView({
-          block: "nearest",
-          inline: "nearest",
-        });
+        revealFocus(event.currentTarget);
       }}
     />
   );

@@ -55,13 +55,21 @@ test("keyboard navigation opens the feature, plays locally and restores focus", 
 test("the D-pad keeps the selected item visible at Fire TV viewport size", async ({
   page,
 }) => {
-  await page.setViewportSize({ width: 864, height: 486 });
+  await page.setViewportSize({ width: 806, height: 454 });
   await page.goto("/?scenario=large");
   await expect(nav(page, "Home")).toBeFocused();
   for (let index = 0; index < 8; index += 1)
     await page.keyboard.press("ArrowDown");
   await expect(nav(page, "Settings")).toBeFocused();
   await expect(nav(page, "Settings")).toBeInViewport({ ratio: 1 });
+  for (let index = 0; index < 9; index += 1)
+    await page.keyboard.press("ArrowUp");
+  await expect(nav(page, "Search")).toBeFocused();
+  await expect
+    .poll(() =>
+      page.getByRole("complementary").evaluate((area) => area.scrollTop),
+    )
+    .toBe(0);
 
   await nav(page, "Live TV").click();
   await page.getByRole("button", { name: "Watch Terra", exact: true }).focus();
@@ -69,7 +77,73 @@ test("the D-pad keeps the selected item visible at Fire TV viewport size", async
     await page.keyboard.press("ArrowDown");
   const selectedChannel = page.locator('[data-focus-id^="live-"]:focus');
   await expect(selectedChannel).toBeInViewport({ ratio: 1 });
-  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+  const section = page.locator('[data-focus-scroll="section"]');
+  expect(await section.evaluate((area) => area.scrollTop)).toBeGreaterThan(200);
+  const activeFilter = page.locator('[data-focus-id^="filter-"]:focus');
+  for (let index = 0; index < 9 && !(await activeFilter.count()); index += 1)
+    await page.keyboard.press("ArrowUp");
+  await expect(activeFilter).toBeFocused();
+  await expect(page.getByRole("heading", { name: "Live TV" })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(await section.evaluate((area) => area.scrollTop)).toBe(0);
+});
+
+test("load more focuses the first added channel even on the last page", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 806, height: 454 });
+  await page.goto("/?scenario=large");
+  await nav(page, "Live TV").click();
+  const more = page.getByRole("button", { name: "Load more" });
+  const channels = page.locator('button[data-item][data-focus-id^="live-"]');
+  for (let count = 24; count <= 240; count += 24) {
+    await expect(channels).toHaveCount(count);
+    await more.focus();
+    await more.press("Enter");
+    const firstNew = channels.nth(count);
+    await expect(firstNew).toBeFocused();
+    await expect(firstNew).toBeInViewport({ ratio: 1 });
+  }
+  await expect(more).toHaveCount(0);
+});
+
+test("a catalogue page and its detail view keep visible focus after scrolling", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 806, height: 454 });
+  await page.goto("/?scenario=large");
+  await nav(page, "Movies").click();
+  const more = page.getByRole("button", { name: "Load more" });
+  const titles = page.locator(
+    'button[data-item][data-focus-id^="item-movies-"]',
+  );
+  await expect(titles).toHaveCount(24);
+  await more.focus();
+  await more.press("Enter");
+  const firstNew = titles.nth(24);
+  await expect(firstNew).toBeFocused();
+  await expect(firstNew).toBeInViewport({ ratio: 1 });
+  await expect(more).toHaveCount(0);
+
+  await firstNew.press("Enter");
+  const overlay = page.locator('[data-focus-scroll="overlay"]');
+  await expect(overlay.getByRole("button", { name: "Back" })).toBeFocused();
+  await expect(overlay.getByRole("button", { name: "Back" })).toBeInViewport({
+    ratio: 1,
+  });
+  await expect(overlay.getByRole("heading", { level: 1 })).toBeInViewport({
+    ratio: 1,
+  });
+  expect(
+    await overlay.evaluate((area) => [area.scrollLeft, area.scrollTop]),
+  ).toEqual([0, 0]);
+  expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([
+    0, 0,
+  ]);
+  await page.keyboard.press("Escape");
+  await expect(firstNew).toBeFocused();
+  await expect(firstNew).toBeInViewport({ ratio: 1 });
 });
 
 test("live favorites, channel switching and archive playback", async ({

@@ -1,5 +1,7 @@
 package tv.rodnoe.client
 
+import android.content.Context
+
 import android.graphics.Color
 import android.net.Uri
 import android.os.Bundle
@@ -52,6 +54,24 @@ import java.util.concurrent.Executors
 import java.util.concurrent.TimeUnit
 
 class MainActivity : ComponentActivity() {
+    private class ScreenFrame(context: Context) : FrameLayout(context) {
+        var marginPercent = 0
+            set(value) {
+                if (field == value) return
+                field = value
+                requestLayout()
+            }
+
+        override fun onMeasure(widthMeasureSpec: Int, heightMeasureSpec: Int) {
+            val side = MeasureSpec.getSize(widthMeasureSpec) * marginPercent / 100
+            val vertical = MeasureSpec.getSize(heightMeasureSpec) * marginPercent / 100
+            if (paddingLeft != side || paddingTop != vertical) {
+                setPadding(side, vertical, side, vertical)
+            }
+            super.onMeasure(widthMeasureSpec, heightMeasureSpec)
+        }
+    }
+
     private companion object {
         const val APP_ORIGIN = "https://appassets.androidplatform.net"
         const val API_BASE = "https://core.rodnoe.tv/iptv/api/v1/json/"
@@ -59,6 +79,9 @@ class MainActivity : ComponentActivity() {
         const val FIRE_TV_VOD_PORT = 9274
         const val ARCHIVE_SKIP_SECONDS = 60L
         const val MAX_RESPONSE = 4L * 1024L * 1024L
+        const val DEFAULT_SCREEN_MARGIN = 8
+        const val SCREEN_MARGIN = "screen_margin"
+        val screenMargins = setOf(5, DEFAULT_SCREEN_MARGIN, 10)
         val accessWorker = Executors.newSingleThreadExecutor()
         val allowedFields = mapOf(
             "login" to setOf("login", "pass"),
@@ -134,6 +157,7 @@ class MainActivity : ComponentActivity() {
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var web: WebView
     private lateinit var playerView: PlayerView
+    private lateinit var contentLayout: ScreenFrame
     private var player: ExoPlayer? = null
     private var archivePlayback = false
     private var reply: JavaScriptReplyProxy? = null
@@ -148,22 +172,16 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val layout = FrameLayout(this).also { it.setBackgroundColor(Color.BLACK) }
+        contentLayout = ScreenFrame(this).also { it.setBackgroundColor(Color.BLACK) }
         if (BuildConfig.FIRE_TV_VOD_TEST) {
-            layout.addOnLayoutChangeListener { view, left, top, right, bottom, _, _, _, _ ->
-                // Keep the five-percent TV safe area clear of interactive content.
-                val side = (right - left) / 20
-                val vertical = (bottom - top) / 20
-                if (view.paddingLeft != side || view.paddingTop != vertical) {
-                    view.setPadding(side, vertical, side, vertical)
-                }
-            }
+            contentLayout.marginPercent = getPreferences(MODE_PRIVATE).getInt(SCREEN_MARGIN, DEFAULT_SCREEN_MARGIN)
+                .takeIf { it in screenMargins } ?: DEFAULT_SCREEN_MARGIN
         }
         web = WebView(this)
         playerView = PlayerView(this).also { it.visibility = View.GONE }
-        layout.addView(web, FrameLayout.LayoutParams(-1, -1))
-        layout.addView(playerView, FrameLayout.LayoutParams(-1, -1))
-        setContentView(layout)
+        contentLayout.addView(web, FrameLayout.LayoutParams(-1, -1))
+        contentLayout.addView(playerView, FrameLayout.LayoutParams(-1, -1))
+        setContentView(contentLayout)
         configureWebView()
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() {
@@ -240,6 +258,15 @@ class MainActivity : ComponentActivity() {
                 true
             }
             "clearSavedAccess" -> if (id >= 0) accessRequest(id, proxy) { clear(); true }
+            "getScreenMargin" -> if (id >= 0 && BuildConfig.FIRE_TV_VOD_TEST) respond(proxy, id, contentLayout.marginPercent)
+            "setScreenMargin" -> if (id >= 0 && BuildConfig.FIRE_TV_VOD_TEST) {
+                val value = fields.optInt("margin", -1)
+                if (value in screenMargins) {
+                    contentLayout.marginPercent = value
+                    getPreferences(MODE_PRIVATE).edit().putInt(SCREEN_MARGIN, value).apply()
+                    respond(proxy, id, value)
+                } else respond(proxy, id, error = "unsupported")
+            }
             "cancel" -> calls.remove(fields.optLong("id", -1))?.cancel()
             "play" -> if (id >= 0) {
                 if (startPlayer(fields)) respond(proxy, id, true) else respond(proxy, id, error = "unsupported")

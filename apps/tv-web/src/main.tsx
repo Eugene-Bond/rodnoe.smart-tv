@@ -16,7 +16,13 @@ import {
   Settings as SettingsIcon,
   TvMinimal,
 } from "lucide-react";
-import { useCallback, useEffect, useState, type FormEvent } from "react";
+import {
+  useCallback,
+  useEffect,
+  useRef,
+  useState,
+  type FormEvent,
+} from "react";
 import { createRoot } from "react-dom/client";
 import { useTranslation } from "react-i18next";
 import {
@@ -124,6 +130,7 @@ function Sidebar({ section }: { section: Section }) {
       className={styles.navItem}
       selected={id === section}
       aria-label={t(id)}
+      data-scroll-start={id === "search" ? "" : undefined}
       aria-current={id === section ? "page" : undefined}
       onClick={() => goto(id)}
     >
@@ -132,7 +139,7 @@ function Sidebar({ section }: { section: Section }) {
     </FocusButton>
   );
   return (
-    <aside className={styles.sidebar}>
+    <aside className={styles.sidebar} data-focus-scroll>
       <Brand />
       <nav aria-label={t("browse")} className={styles.navigation}>
         {entry(["search", SearchIcon])}
@@ -357,6 +364,7 @@ function App() {
     demo ? { account: DEMO_ACCOUNT } : undefined,
   );
   const account = access?.account;
+  const sectionScroll = useRef<HTMLElement>(null);
   const [expired, setExpired] = useState(false);
   const signedIn = useCallback((next: Access) => {
     setExpired(false);
@@ -372,7 +380,8 @@ function App() {
   useEffect(() => {
     if (account) {
       focusElement(focus, `nav-${section}`);
-      if (!overlay && focus === `nav-${section}`) window.scrollTo(0, 0);
+      if (!overlay && focus === `nav-${section}` && sectionScroll.current)
+        sectionScroll.current.scrollTop = 0;
       return;
     }
   }, [focus, account, overlay, section]);
@@ -467,30 +476,38 @@ function App() {
   return (
     <>
       <FocusScope.Provider value={!overlay}>
-        <div className={styles.shell} hidden={Boolean(overlay)}>
+        <div className={styles.shell} inert={Boolean(overlay)}>
           <Sidebar section={section} />
-          <main className={styles.main}>
+          <main
+            ref={sectionScroll}
+            className={styles.main}
+            data-focus-scroll="section"
+          >
             {access.saveFailed && <Status error text={t("error_saveSignIn")} />}
             {renderSection(section, provider, account, logout)}
           </main>
         </div>
       </FocusScope.Provider>
-      {overlay?.kind === "details" && (
-        <Details
-          key={overlay.item.id}
-          item={overlay.item}
-          provider={provider}
-        />
-      )}
-      {overlay?.kind === "program" && (
-        <Programme program={overlay.program} channel={overlay.channel} />
-      )}
-      {overlay?.kind === "play" && (
-        <PlayerScreen
-          playback={overlay.playback}
-          provider={provider}
-          pins={access.pins}
-        />
+      {overlay && (
+        <div
+          key={overlays.length}
+          className={styles.overlay}
+          data-focus-scroll="overlay"
+        >
+          {overlay.kind === "details" && (
+            <Details item={overlay.item} provider={provider} />
+          )}
+          {overlay.kind === "program" && (
+            <Programme program={overlay.program} channel={overlay.channel} />
+          )}
+          {overlay.kind === "play" && (
+            <PlayerScreen
+              playback={overlay.playback}
+              provider={provider}
+              pins={access.pins}
+            />
+          )}
+        </div>
       )}
     </>
   );

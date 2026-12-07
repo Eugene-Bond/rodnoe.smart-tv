@@ -12,7 +12,7 @@ import {
   Info,
   Play,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Library } from "../../../packages/platform-core";
 import {
@@ -34,9 +34,11 @@ import {
   FocusButton,
   FocusInput,
   FocusSelect,
+  focusElement,
   Row,
   Status,
 } from "./components";
+import { fireTvScreen } from "./native";
 import { livePlayback, useApp, type Section } from "./state";
 import styles from "./tv.module.css";
 
@@ -113,7 +115,7 @@ export function Home({
             {feature.description && (
               <p className={styles.heroDescription}>{feature.description}</p>
             )}
-            <div className={styles.actions}>
+            <div className={styles.actions} data-scroll-start>
               <Action
                 focusId="hero-watch"
                 tone="primary"
@@ -260,6 +262,10 @@ export function Live({ provider }: { provider: Provider }) {
   const { t } = useTranslation();
   const [group, setGroup] = useState("all");
   const [limit, setLimit] = useState(24);
+  const [nextFocus, setNextFocus] = useState<string>();
+  useEffect(() => {
+    if (nextFocus) focusElement(nextFocus, "more-channel");
+  }, [nextFocus]);
   const channels = useQuery({
     queryKey: channelsKey,
     queryFn: ({ signal }) => provider.channels(signal),
@@ -285,7 +291,7 @@ export function Live({ provider }: { provider: Provider }) {
   return (
     <div className={styles.page}>
       <h1>{t("live")}</h1>
-      <div className={styles.actions}>
+      <div className={styles.actions} data-scroll-start>
         {filters.map((filter) => (
           <Action
             key={filter.id}
@@ -294,6 +300,7 @@ export function Live({ provider }: { provider: Provider }) {
             onClick={() => {
               setGroup(filter.id);
               setLimit(24);
+              setNextFocus(undefined);
             }}
           >
             {filter.title}
@@ -321,7 +328,12 @@ export function Live({ provider }: { provider: Provider }) {
           {items.length > limit && (
             <Action
               focusId="more-channel"
-              onClick={() => setLimit((value) => value + 24)}
+              onClick={() => {
+                const next = items[limit];
+                if (!next) return;
+                setLimit(limit + 24);
+                setNextFocus(`live-${next.id}`);
+              }}
             >
               {t("moreResults")}
             </Action>
@@ -383,6 +395,7 @@ export function Programme({
     <main className={styles.detail}>
       <Action
         focusId="program-back"
+        data-scroll-start
         tone="plain"
         onClick={useApp.getState().back}
       >
@@ -490,7 +503,7 @@ export function Guide({
   return (
     <div className={styles.page}>
       <h1>{t(archive ? "archive" : "guide")}</h1>
-      <div className={styles.actions}>
+      <div className={styles.actions} data-scroll-start>
         {archive && (
           <label className={styles.field}>
             {t("selectChannel")}{" "}
@@ -735,11 +748,37 @@ export function Catalogue({
     ).values(),
   ];
   const id = `item-${section ?? parentId ?? "results"}`;
+  const moreId = `${id}-more`;
+  const pendingPage = useRef<{
+    data: typeof query.data;
+    count: number;
+  }>(undefined);
+  useEffect(() => {
+    const previous = pendingPage.current;
+    if (!previous || query.isFetchingNextPage) return;
+    if (query.data === previous.data && !query.isFetchNextPageError) return;
+    pendingPage.current = undefined;
+    if (query.isFetchNextPageError) return;
+    const active = document.activeElement as HTMLElement | null;
+    if (active !== document.body && active?.dataset.focusId !== moreId) return;
+    const firstNew = items[previous.count];
+    const next =
+      firstNew ?? (!query.hasNextPage ? items[items.length - 1] : undefined);
+    if (next) focusElement(`${id}-${next.id}`);
+  }, [
+    id,
+    items,
+    moreId,
+    query.data,
+    query.hasNextPage,
+    query.isFetchingNextPage,
+    query.isFetchNextPageError,
+  ]);
   return (
     <div className={section ? styles.page : undefined}>
       {section && <h1>{t(section)}</h1>}
       {browse && (
-        <div className={styles.catalogueFilters}>
+        <div className={styles.catalogueFilters} data-scroll-start>
           {!!genres.data?.length && (
             <label className={styles.field}>
               {t("genre")}
@@ -777,7 +816,7 @@ export function Catalogue({
           </label>
         </div>
       )}
-      {query.isLoading || query.error || !items.length ? (
+      {query.isLoading || !items.length ? (
         <Status
           loading={query.isLoading}
           error={query.error}
@@ -796,13 +835,18 @@ export function Catalogue({
           ))}
         </div>
       )}
+      {items.length > 0 && query.error && <Status error={query.error} />}
       {query.hasNextPage && (
         <Action
-          focusId={`${id}-more`}
-          disabled={query.isFetchingNextPage}
-          onClick={() => void query.fetchNextPage()}
+          focusId={moreId}
+          aria-disabled={query.isFetching}
+          onClick={() => {
+            if (query.isFetching || pendingPage.current) return;
+            pendingPage.current = { data: query.data, count: items.length };
+            void query.fetchNextPage();
+          }}
         >
-          {t("moreResults")}
+          {t(query.isFetchingNextPage ? "loading" : "moreResults")}
         </Action>
       )}
     </div>
@@ -831,7 +875,7 @@ export function Search({ provider }: { provider: Provider }) {
   return (
     <div className={styles.page}>
       <h1>{t("search")}</h1>
-      <label className={styles.field}>
+      <label className={styles.field} data-scroll-start>
         {t("query")}
         <FocusInput
           focusId="search-entry"
@@ -951,7 +995,7 @@ export function Settings({
   return (
     <div className={styles.page}>
       <h1>{t("settings")}</h1>
-      <section className={styles.settingsPanel}>
+      <section className={styles.settingsPanel} data-scroll-start>
         <h2>{t("account")}</h2>
         <p>{account.displayName}</p>
         <Action
@@ -963,6 +1007,7 @@ export function Settings({
         </Action>
         {signOut.error && <Status error text={t("error_clearSignIn")} />}
       </section>
+      {fireTvScreen.available && <ScreenFit />}
       <section className={styles.settingsPanel}>
         <h2>{t("language")}</h2>
         <div className={styles.actions}>
@@ -1033,5 +1078,47 @@ export function Settings({
         )}
       </section>
     </div>
+  );
+}
+
+function ScreenFit() {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const key = ["screenMargin"];
+  const margin = useQuery({
+    queryKey: key,
+    queryFn: fireTvScreen.readMargin,
+    networkMode: "always",
+    staleTime: Infinity,
+  });
+  const resize = useMutation({
+    mutationFn: fireTvScreen.setMargin,
+    networkMode: "always",
+    onSuccess: (value) => client.setQueryData(key, value),
+  });
+  return (
+    <section className={styles.settingsPanel}>
+      <h2>{t("screenFit")}</h2>
+      <p>{t("screenFitText")}</p>
+      <div className={styles.actions}>
+        {[5, 8, 10].map((value) => (
+          <Action
+            key={value}
+            focusId={`screen-margin-${value}`}
+            selected={margin.data === value}
+            aria-pressed={margin.data === value}
+            aria-disabled={resize.isPending}
+            onClick={() => {
+              if (!resize.isPending) resize.mutate(value);
+            }}
+          >
+            {value}%
+          </Action>
+        ))}
+      </div>
+      {(margin.error || resize.error) && (
+        <Status error={margin.error ?? resize.error} />
+      )}
+    </section>
   );
 }

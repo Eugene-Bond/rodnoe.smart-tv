@@ -57,20 +57,21 @@
   line-height: 1.55;
 }
 .shell {
-  min-height: 100vh;
+  display: grid;
+  grid-template-columns: var(--rail-width) minmax(0, 1fr);
+  height: 100vh;
+  overflow: hidden;
+}
+.shell[inert] {
+  visibility: hidden;
 }
 .sidebar {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  width: var(--rail-width);
   display: flex;
   flex-direction: column;
   background: var(--rail);
   border-right: 1px solid #25262a;
   padding: 1.7rem 1rem 1.1rem;
-  z-index: 4;
+  overflow-x: hidden;
   overflow-y: auto;
 }
 .brand {
@@ -152,10 +153,22 @@
   margin-right: 0.48rem;
 }
 .main {
-  min-height: 100vh;
   min-width: 0;
-  margin-left: var(--rail-width);
   padding-bottom: 4rem;
+}
+.main,
+.overlay {
+  overflow-x: hidden;
+  overflow-y: auto;
+  overflow-anchor: none;
+}
+.overlay {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  background: var(--base);
 }
 .focusable {
   outline: none;
@@ -682,6 +695,7 @@
 .detailCopy {
   margin: 10vh 0 2.4rem;
   max-width: 39rem;
+  overflow-wrap: anywhere;
 }
 .detailCopy p {
   margin-top: 0.7rem;

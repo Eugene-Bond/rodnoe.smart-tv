@@ -181,6 +181,12 @@ const largeChannels = Array.from({ length: 240 }, (_, index): Channel => {
     title: `${base.title} ${index + 10}`,
   };
 });
+const largeMovies = Array.from({ length: 28 }, (_, index): Content => ({
+  id: `test-movie-${index}`,
+  kind: "movie",
+  title: `Catalogue movie ${index + 1}`,
+  fixtureArt: index % 6,
+}));
 
 export function createMockProvider(
   options: { scenario?: FixtureScenario; clock?: () => number } = {},
@@ -193,6 +199,7 @@ export function createMockProvider(
   let serverId = "local";
   const channels =
     scenario === "large" ? [...baseChannels, ...largeChannels] : baseChannels;
+  const titles = scenario === "large" ? [...content, ...largeMovies] : content;
   const catalogue = () => ({ channels: [], groups: [] });
   const check = (signal?: AbortSignal) => {
     if (signal?.aborted) throw new ProviderError("cancelled");
@@ -268,7 +275,7 @@ export function createMockProvider(
       if (scenario === "empty") return [];
       return [
         ...new Set(
-          content
+          titles
             .map((item) => item.genre)
             .filter((value): value is string => Boolean(value)),
         ),
@@ -281,7 +288,7 @@ export function createMockProvider(
         ? (children[input.parentId] ?? [])
         : input.ids;
       const search = input.search?.toLocaleLowerCase();
-      const items = content.filter(
+      const items = titles.filter(
         (item) =>
           (!input.kind || item.kind === input.kind) &&
           (!input.genreId || item.genre === input.genreId) &&

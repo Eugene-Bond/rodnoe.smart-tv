@@ -31,3 +31,9 @@ The third test APK installed on the same Stick and played live TV, the movie fro
 The fourth APK restored a live Rodnoe.TV sign-in after the Fire TV process restarted. A simulated provider PIN challenge on the Stick verified that the PIN was saved and reused across the restart. Both values were protected by Android Keystore, and signing out removed the encrypted record. The automated bridge test covers a temporary sign-in failure, replacement of a rejected PIN, and sign-out while offline.
 
 A follow-up on Discovery found that «Реставраторы», season 2 episode 9, stalled about six seconds into playback. «Как это устроено?», season 13 episode 9, played on the same APK. It advanced steadily before the skip and after each 60-second skip. The app requested a later archive timestamp on fast-forward and an earlier timestamp on rewind.
+
+The viewport and focus regression tests use a Fire TV-sized viewport. They cover returning to the top with the D-pad, moving focus to the first newly loaded item on Live TV and catalogue pages, and opening a detail view at the top after scrolling a catalogue. All 36 browser tests passed.
+
+A Fire TV Stick with API 30 returned Live TV to the top with the physical D-pad and focused the first newly loaded channel after Load more. The reported movie and a series episode rendered video through the native HTTP data source after viewer approval. A direct byte-range request for the movie also returned HTTP 206. The Fire TV player fetches bytes from the provider directly through Media3 and OkHttp. A loopback proxy on the same Stick would use the same network path to the provider.
+
+The sixth APK measured 807 × 454 CSS pixels at startup on the 1920 × 1080 Stick, with zero document scroll on both axes. The device measurement covers the rendered WebView. The physical television may apply additional overscan.
