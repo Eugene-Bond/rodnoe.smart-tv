@@ -225,19 +225,27 @@ export function Artwork({
       className={cx(styles.art, kind === "channel" && styles.channelArt)}
       aria-hidden="true"
     >
-      <div className={styles.artFallback}>{initials(label)}</div>
       {item.image && (
         <img
+          key={kind === "channel" ? item.image : undefined}
           src={item.image}
           alt=""
           decoding="async"
           loading={eager ? "eager" : "lazy"}
           referrerPolicy="no-referrer"
+          onLoad={
+            kind === "channel"
+              ? (event) => {
+                  event.currentTarget.dataset.loaded = "true";
+                }
+              : undefined
+          }
           onError={(event) => {
             event.currentTarget.hidden = true;
           }}
         />
       )}
+      <div className={styles.artFallback}>{initials(label)}</div>
       {style && <div className={styles.sprite} style={style} />}
     </div>
   );

@@ -20,14 +20,15 @@ LG packaged apps cannot use HTTP cookies. Verify the form-encoded session parame
 
 The TV client ships three skins, selectable under Settings → Appearance and stored per device: Cinema (default), Glass and Bold. TV builds (`webos*`, `android*`, `firetv-test`) size the interface from the viewport width so layouts keep the same proportions on every screen. The navigation rail expands only for remote or keyboard input.
 
-| Check                                                      | Mock (browser) | Physical device |
-| ---------------------------------------------------------- | -------------- | --------------- |
-| All three skins render and persist (Chromium e2e)          | Verified       | Not verified    |
-| D-pad focus, rail expansion and load-more focus at 806×454 | Verified       | Not verified    |
-| Glass blur and ambient artwork performance                 | Not measured   | Not verified    |
-| Real provider logos and poster-only titles in each skin    | Not available  | Not verified    |
-| Player on-screen controls auto-hide and first-key reveal   | Manual check   | Not verified    |
-| Firefox and WebKit e2e runs for the redesign               | Not run        | —               |
+| Check                                                      | Mock (browser) | Physical device     |
+| ---------------------------------------------------------- | -------------- | ------------------- |
+| All three skins render and persist (Chromium e2e)          | Verified       | Not verified        |
+| D-pad focus, rail expansion and load-more focus at 806×454 | Verified       | Not verified        |
+| Glass blur and ambient artwork performance                 | Not measured   | Not verified        |
+| Channel logos in Cinema                                    | HTTPS fixture  | Verified on Fire TV |
+| Poster-only titles in each skin                            | Not available  | Not verified        |
+| Player on-screen controls auto-hide and first-key reveal   | Manual check   | Not verified        |
+| Firefox and WebKit e2e runs for the redesign               | Verified       | —                   |
 
 Glass uses `backdrop-filter` and a blurred artwork layer. Measure it on the oldest supported webOS TV and on a Fire TV Stick before making it a default. Bold avoids blur and shadows and is the lightest skin on older hardware.
 
@@ -36,3 +37,4 @@ Glass uses `backdrop-filter` and a blurred artwork layer. Measure it on the olde
 - Browser sign-in, live TV, and catch-up archive played with the project-specific provider endpoint.
 - Authorized API checks for a movie and an episode returned signed HTTP-only links. The tested host rejected TLS on the advertised port and refused connections on 443. Adding the HLS format hint returned the same HTTP transport. Standard browser and TV builds require a working HTTPS VOD URL from the provider.
 - The catalogue returned image paths on the API host with an HTTP scheme. The same image paths responded over HTTPS. Public `/img/` artwork on that host is loaded over HTTPS.
+- Rodnoe.TV channel logo templates use the public XLink artwork directory. The Fire TV app decoded the first 24 Live TV logos over HTTPS in Cinema.

@@ -485,6 +485,9 @@
 .channelArt .artFallback {
   font-size: 1.6rem;
 }
+.channelArt img[data-loaded]:not([hidden]) + .artFallback {
+  visibility: hidden;
+}
 .logo {
   position: relative;
   display: inline-block;

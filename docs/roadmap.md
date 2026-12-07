@@ -6,4 +6,4 @@
 4. Verify APK, AAB and IPK builds, accessibility and performance targets, app lifecycle, account settings and production recovery. Record platform readiness per physical device before distribution.
 5. Verify the separate Fire TV VOD test APK on an Android-based Fire TV Stick with a movie, an episode, seeking, and remote Back.
 6. Repeat the Fire TV inactivity check during VOD and verify the screen saver timer after pausing and closing playback.
-7. Verify the redesigned interface on physical devices with a real subscription: real channel logos and poster-only titles, remote-only flow through the expanding rail, the player's auto-hiding controls, and Glass skin performance on the oldest supported webOS TV and a Fire TV Stick. Run the redesign through Firefox and WebKit e2e where those browsers launch.
+7. Verify channel logos in Glass and Bold on Fire TV and in each skin on webOS. Verify poster-only titles, remote-only flow through the expanding rail, the player's auto-hiding controls, and Glass skin performance on the oldest supported webOS TV and a Fire TV Stick.

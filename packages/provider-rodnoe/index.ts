@@ -65,6 +65,8 @@ const id = (value: unknown) => string(value) ?? number(value)?.toString();
 const flag = (value: unknown) => value === true || value === 1 || value === "1";
 
 const apiOrigin = new URL(API_BASE).origin;
+const channelLogoOrigin = "https://xlink.ws";
+const channelLogoPath = "/iptv/core/img/ico/tv/";
 const fireTvVodOrigin = "http://185.97.150.12:9274";
 
 function providerUrl(value: unknown): URL | undefined {
@@ -79,13 +81,18 @@ function providerUrl(value: unknown): URL | undefined {
   return undefined;
 }
 
-function artworkUrl(value: unknown): string | undefined {
+function artworkUrl(value: unknown, kind?: "channel"): string | undefined {
   const url = providerUrl(value);
   if (!url) return undefined;
   if (url.protocol === "http:" && !url.port && !url.search) {
     url.protocol = "https:";
-    if (url.origin !== apiOrigin || !url.pathname.startsWith("/img/"))
-      return undefined;
+    const providerArtwork =
+      url.origin === apiOrigin && url.pathname.startsWith("/img/");
+    const channelLogo =
+      kind === "channel" &&
+      url.origin === channelLogoOrigin &&
+      url.pathname.startsWith(channelLogoPath);
+    if (!providerArtwork && !channelLogo) return undefined;
   }
   return url.protocol === "https:" ? url.href : undefined;
 }
@@ -110,23 +117,45 @@ function program(raw: unknown, channelId: string): Program | undefined {
 
 function channelArtwork(
   source: WireObject,
-  icons: WireObject,
+  templates: string[],
 ): string | undefined {
   const icon = string(source.icon);
   if (!icon) return undefined;
-  if (icon.includes("/") || icon.includes(".")) return artworkUrl(icon);
-  const pattern = Object.values(icons).find(
-    (value) => typeof value === "string" && value.includes("%s"),
-  );
-  return typeof pattern === "string"
-    ? artworkUrl(pattern.replace("%s", encodeURIComponent(icon)))
-    : undefined;
+  if (
+    icon.includes("/") ||
+    /\.(?:apng|avif|bmp|gif|ico|jpe?g|png|svg|webp)(?:[?#]|$)/i.test(icon)
+  )
+    return artworkUrl(icon, "channel");
+  let encoded: string;
+  try {
+    encoded = encodeURIComponent(icon);
+  } catch {
+    return undefined;
+  }
+  for (const template of templates) {
+    const url = artworkUrl(template.replace(/%ICON%|%s/g, encoded), "channel");
+    if (url) return url;
+  }
+  return icon.includes(".") ? artworkUrl(icon, "channel") : undefined;
 }
 
 function channels(response: WireObject): ChannelCatalogue {
   if (response.channels === undefined)
     throw new ProviderError("invalidResponse");
   const icons = object(response.icons);
+  const templates = [
+    ...new Set([
+      icons.middle,
+      icons.playback,
+      icons.small,
+      icons.default,
+      icons.w40h30,
+      ...Object.values(icons),
+    ]),
+  ].filter(
+    (value): value is string =>
+      typeof value === "string" && /%ICON%|%s/.test(value),
+  );
   return {
     channels: list(response.channels)
       .flatMap((item): Channel[] => {
@@ -142,7 +171,7 @@ function channels(response: WireObject): ChannelCatalogue {
             title,
             number: number(source.number) ?? 0,
             groupId: id(source.group_id),
-            image: channelArtwork(source, icons),
+            image: channelArtwork(source, templates),
             archive: flag(source.has_archive),
             protected: flag(source.protected),
             current: program(epg.cur ?? epg.current ?? epg.now, source.id),

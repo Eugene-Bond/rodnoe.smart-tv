@@ -2,6 +2,8 @@ import { test, expect } from "@playwright/test";
 
 const frontend = "http://127.0.0.1:4174";
 const endpoint = "https://core.rodnoe.tv/iptv/api/v1/json/";
+const fixtureLogo =
+  "https://xlink.ws/iptv/core/img/ico/tv/middle/fixture-tv.png";
 
 test("standalone subscriber build calls the official API directly using a session parameter", async ({
   context,
@@ -14,6 +16,16 @@ test("standalone subscriber build calls the official API directly using a sessio
     const url = request.url();
     if (url.startsWith(`${frontend}/`)) {
       await route.continue();
+      return;
+    }
+    if (url === fixtureLogo) {
+      await route.fulfill({
+        contentType: "image/png",
+        body: Buffer.from(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAAC0lEQVR4nGNgAAIAAAUAAXpeqz8AAAAASUVORK5CYII=",
+          "base64",
+        ),
+      });
       return;
     }
     if (url.startsWith("http://legacy-media.example.test/"))
@@ -41,7 +53,13 @@ test("standalone subscriber build calls the official API directly using a sessio
         count: 1,
         groups: [{ id: "movie-1", title: "Subscriber movie", type: "1" }],
       },
-      get_channels_tv: { channels: [], groups: [] },
+      get_channels_tv: {
+        icons: {
+          middle: "http://xlink.ws/iptv/core/img/ico/tv/middle/%ICON%.png",
+        },
+        channels: [{ id: "channel-1", name: "Fixture TV", icon: "fixture-tv" }],
+        groups: [],
+      },
       get_url_movie: {
         url: "http://legacy-media.example.test/title?signature=fixture",
       },
@@ -59,6 +77,12 @@ test("standalone subscriber build calls the official API directly using a sessio
   await expect(
     page.getByRole("heading", { name: "Subscriber movie" }),
   ).toBeVisible();
+  const channel = page.getByRole("button", { name: "Watch Fixture TV" });
+  await channel.scrollIntoViewIfNeeded();
+  const logo = channel.locator("img");
+  await expect(logo).toHaveAttribute("src", fixtureLogo);
+  await expect(logo).toHaveAttribute("data-loaded", "true");
+  await expect(channel.locator("img + div")).toHaveCSS("visibility", "hidden");
   expect(commands).toEqual(
     expect.arrayContaining([
       "login",

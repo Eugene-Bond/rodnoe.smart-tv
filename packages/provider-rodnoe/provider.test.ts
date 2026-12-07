@@ -86,6 +86,47 @@ describe("documented Client API", () => {
     );
   });
 
+  it("resolves provider channel logo templates to HTTPS", async () => {
+    const logoBase = "http://xlink.ws/iptv/core/img/ico/tv/";
+    let icons: Record<string, string> = {
+      default: `${logoBase}%ICON%.gif`,
+      playback: `${logoBase}playback/%ICON%.png`,
+      middle: `${logoBase}middle/%ICON%.png`,
+    };
+    const transport: Transport = async (command) => {
+      if (command === "login") return { sid: "fixture-session" };
+      if (command === "get_account_info") return { account: {} };
+      return {
+        icons,
+        channels: [
+          { id: 1, name: "Fixture TV", icon: "fixture.tv" },
+          { id: 2, name: "Direct logo", icon: `${logoBase}direct.png` },
+          { id: 3, name: "Unknown host", icon: "http://example.test/tv.png" },
+          { id: 4, name: "Missing logo" },
+        ],
+      };
+    };
+    const provider = createRodnoeProvider(transport);
+    await provider.login(credentials);
+    const channelImages = async () =>
+      (await provider.channels()).channels.map((channel) => channel.image);
+    const secureBase = logoBase.replace("http:", "https:");
+    expect(await channelImages()).toEqual([
+      `${secureBase}middle/fixture.tv.png`,
+      `${secureBase}direct.png`,
+      undefined,
+      undefined,
+    ]);
+
+    icons = {
+      middle: "http://xlink.ws.example.test/iptv/core/img/ico/tv/%ICON%.png",
+      playback: "http://xlink.ws/unverified/%ICON%.png",
+      small: `${logoBase}small/%ICON%.png?token=fixture`,
+      legacy: `${logoBase}%s.gif`,
+    };
+    expect((await channelImages())[0]).toBe(`${secureBase}fixture.tv.gif`);
+  });
+
   it("preserves canonical archive time and rejects insecure authorized media", async () => {
     const transport = vi.fn<Transport>(async (command) => {
       if (command === "login") return { sid: "session" };
