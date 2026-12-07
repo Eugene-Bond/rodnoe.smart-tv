@@ -41,3 +41,5 @@ The sixth APK measured 807 × 454 CSS pixels at startup on the 1920 × 1080 Stic
 The seventh APK accepts Down or OK when Load more has focus. Browser tests cover the first newly loaded item, including the final page. The Fire TV bridge fixture verified that HTTP approval survives a reload, that the first approval requests a fresh signed URL, that revocation restores the prompt, and that a different HTTP origin is still rejected.
 
 On the Fire TV Stick, Down loaded the next batch of live channels and focused the first new channel. After approving the movie, a full process restart followed by episode playback reused the approval. Turning approval off in Settings made the next HTTP playback prompt again.
+
+On the eighth APK, the installed Fire TV app held the display wake lock during live playback. After 307 seconds without input, Fire OS remained awake and the screen saver was inactive. The Stick’s screen-off timeout was 300 seconds. The isolated Back test was inconclusive. The timed run covered live TV, which shares its Media3 playback listener with VOD.

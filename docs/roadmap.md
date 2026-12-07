@@ -5,3 +5,4 @@
 3. Refine the Live TV guide and archive with larger catalogues and real schedules. Verify device performance and remote-only operation. Expand VOD filtering, episode progression, language and subtitle controls as actual provider and player capabilities become clear.
 4. Verify APK, AAB and IPK builds, accessibility and performance targets, app lifecycle, account settings and production recovery. Record platform readiness per physical device before distribution.
 5. Verify the separate Fire TV VOD test APK on an Android-based Fire TV Stick with a movie, an episode, seeking, and remote Back.
+6. Repeat the Fire TV inactivity check during VOD and verify the screen saver timer after pausing and closing playback.

@@ -10,6 +10,7 @@ import android.os.Looper
 import android.util.Log
 import android.view.KeyEvent
 import android.view.View
+import android.view.WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
@@ -388,6 +389,7 @@ class MainActivity : ComponentActivity() {
         exo.setHandleAudioBecomingNoisy(true)
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                if (player !== exo) return
                 val rejectedVod = isHttp && (error.cause as? HttpDataSource.InvalidResponseCodeException)
                     ?.headerFields?.any { (name, values) ->
                         name.equals("location", ignoreCase = true) && values.any {
@@ -397,7 +399,15 @@ class MainActivity : ComponentActivity() {
                 closePlayer()
                 emit("playbackError", JSONObject().put("providerRejectedVod", rejectedVod))
             }
-            override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) sendProgress() }
+            override fun onIsPlayingChanged(isPlaying: Boolean) {
+                if (player !== exo) return
+                if (isPlaying) {
+                    window.addFlags(FLAG_KEEP_SCREEN_ON)
+                } else {
+                    window.clearFlags(FLAG_KEEP_SCREEN_ON)
+                    sendProgress()
+                }
+            }
         })
         val position = fields.optDouble("resume", 0.0).coerceIn(0.0, 172_800.0)
         exo.setMediaItem(media, (position * 1000).toLong())
@@ -473,6 +483,7 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun closePlayer() {
+        window.clearFlags(FLAG_KEEP_SCREEN_ON)
         sendProgress()
         handler.removeCallbacks(ticker)
         val previous = player
@@ -498,6 +509,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onStop() {
         player?.pause()
+        window.clearFlags(FLAG_KEEP_SCREEN_ON)
         super.onStop()
     }
 

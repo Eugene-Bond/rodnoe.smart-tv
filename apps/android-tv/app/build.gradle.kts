@@ -21,7 +21,7 @@ android {
         create("fireTvTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".firetvtest"
-            versionNameSuffix = "-firetv-test.7"
+            versionNameSuffix = "-firetv-test.8"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "debug"
             buildConfigField("boolean", "FIRE_TV_VOD_TEST", "true")
