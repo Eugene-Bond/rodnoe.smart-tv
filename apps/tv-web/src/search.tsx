@@ -1,11 +1,12 @@
 import { useQuery } from "@tanstack/react-query";
 import {
+  Check,
   ChevronRight,
   Search as SearchIcon,
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type {
   CatalogueQuery,
@@ -80,19 +81,14 @@ type Filters = {
   choices: Partial<Record<Choice, FilterOption[]>>;
   from: string;
   to: string;
-  parent: string;
-  ids: string;
 };
 const emptyFilters: Filters = {
   choices: {},
   from: "",
   to: "",
-  parent: "",
-  ids: "",
 };
 const choiceId = (filters: Filters, field: Choice) =>
   filters.choices[field]?.[0]?.id;
-const idList = (value: string) => value.split(/[\s,]+/).filter(Boolean);
 
 function useOptionTitle() {
   const { t, i18n } = useTranslation();
@@ -166,7 +162,14 @@ function FilterPicker({
             optionTitle(field, a).localeCompare(optionTitle(field, b)),
           );
   const multiple = field === "genre";
-  useEffect(() => focusElement("search-picker-done"), []);
+  const firstOption = useRef(
+    selected[0] ? `search-option-${selected[0].id}` : "search-picker-any",
+  );
+  const focusOptions = () =>
+    focusElement(firstOption.current, "search-picker-any");
+  useEffect(() => {
+    focusElement(firstOption.current, "search-picker-any");
+  }, []);
   return (
     <div role="group" aria-label={t(labels[field])}>
       <div className={styles.searchFilterHead}>
@@ -174,9 +177,9 @@ function FilterPicker({
         <Action
           focusId="search-picker-done"
           onClick={onClose}
-          onDown={() => focusElement("search-picker-any")}
+          onDown={focusOptions}
         >
-          {t("done")}
+          {t(multiple ? "done" : "back")}
         </Action>
       </div>
       <div className={styles.searchOptions}>
@@ -184,7 +187,9 @@ function FilterPicker({
           focusId="search-picker-any"
           selected={selected.length === 0}
           onClick={() => onSelect()}
+          onUp={() => focusElement("search-picker-done")}
         >
+          <Check size={16} aria-hidden="true" />
           {t(field === "sort" ? "recentFirst" : "anyFilterValue")}
         </Chip>
         {choices.map((option) => (
@@ -194,6 +199,7 @@ function FilterPicker({
             selected={selected.some(({ id }) => id === option.id)}
             onClick={() => onSelect(option)}
           >
+            <Check size={16} aria-hidden="true" />
             {optionTitle(field, option)}
           </Chip>
         ))}
@@ -240,7 +246,7 @@ function SearchFilters({
   const optionTitle = useOptionTitle();
   const [picker, setPicker] = useState<Choice>();
   const [restore, setRestore] = useState<Choice>();
-  const [error, setError] = useState<"searchYearError" | "searchIdsError">();
+  const [yearError, setYearError] = useState<"from" | "to">();
   useEffect(() => {
     focusElement(
       scope === "channels" ? "search-filter-group" : "search-filter-type",
@@ -300,20 +306,19 @@ function SearchFilters({
       </FocusButton>
     );
   };
-  const textFilter = (
-    field: "from" | "to" | "parent" | "ids",
-    label: "yearFrom" | "yearTo" | "parentId" | "titleIds",
-  ) => (
+  const yearField = (field: "from" | "to") => (
     <label className={styles.searchFilterInput}>
-      <span>{t(label)}</span>
+      <span>{t(field === "from" ? "yearFrom" : "yearTo")}</span>
       <FocusInput
         focusId={`search-filter-${field}`}
-        inputMode={field === "ids" ? "text" : "numeric"}
+        inputMode="numeric"
         autoComplete="off"
-        maxLength={field === "ids" ? 1600 : field === "parent" ? 16 : 4}
+        maxLength={4}
         value={draft[field]}
+        aria-invalid={yearError === field ? true : undefined}
+        aria-describedby={yearError === field ? "search-year-error" : undefined}
         onChange={(event) => {
-          setError(undefined);
+          setYearError(undefined);
           setDraft({ ...draft, [field]: event.target.value });
         }}
       />
@@ -326,24 +331,20 @@ function SearchFilters({
     }
     const from = draft.from.trim();
     const to = draft.to.trim();
-    const parent = draft.parent.trim();
-    const ids = idList(draft.ids);
-    if (
-      [from, to].some((year) => year && !/^[1-9]\d{3}$/.test(year)) ||
-      (from && to && Number(from) > Number(to))
-    ) {
-      setError("searchYearError");
+    const invalid =
+      from && !/^[1-9]\d{3}$/.test(from)
+        ? "from"
+        : to && !/^[1-9]\d{3}$/.test(to)
+          ? "to"
+          : from && to && Number(from) > Number(to)
+            ? "from"
+            : undefined;
+    if (invalid) {
+      setYearError(invalid);
+      focusElement(`search-filter-${invalid}`);
       return;
     }
-    if (
-      (parent && !/^\d+$/.test(parent)) ||
-      ids.length > 100 ||
-      ids.some((id) => !/^\d+$/.test(id))
-    ) {
-      setError("searchIdsError");
-      return;
-    }
-    onApply({ ...draft, from, to, parent, ids: [...new Set(ids)].join(",") });
+    onApply({ ...draft, from, to });
   };
   return (
     <section
@@ -361,33 +362,6 @@ function SearchFilters({
         />
       ) : (
         <>
-          {scope !== "channels" && (
-            <section aria-label={t("videoFilters")}>
-              <h2>{t("videoFilters")}</h2>
-              <div className={styles.searchFilterGrid}>
-                {videoChoices.map(choice)}
-              </div>
-              <div className={styles.searchFilterGrid}>
-                {textFilter("from", "yearFrom")}
-                {textFilter("to", "yearTo")}
-                {textFilter("parent", "parentId")}
-                {textFilter("ids", "titleIds")}
-              </div>
-            </section>
-          )}
-          {scope !== "video" && (
-            <section aria-label={t("channelFilters")}>
-              <h2>{t("channelFilters")}</h2>
-              <div className={styles.searchFilterGrid}>
-                {channelChoices.map(choice)}
-              </div>
-            </section>
-          )}
-          {error && (
-            <p role="alert" className={styles.searchFilterError}>
-              {t(error)}
-            </p>
-          )}
           <div className={styles.searchFilterActions}>
             <Action
               focusId="search-filters-apply"
@@ -403,6 +377,35 @@ function SearchFilters({
               {t("resetFilters")}
             </Action>
           </div>
+          {scope !== "channels" && (
+            <section aria-label={t("videoFilters")}>
+              <h2>{t("videoFilters")}</h2>
+              <div className={styles.searchFilterGrid}>
+                {videoChoices.map(choice)}
+              </div>
+              <div className={styles.searchFilterGrid}>
+                {yearField("from")}
+                {yearField("to")}
+              </div>
+              {yearError && (
+                <p
+                  id="search-year-error"
+                  role="alert"
+                  className={styles.searchFilterError}
+                >
+                  {t("searchYearError")}
+                </p>
+              )}
+            </section>
+          )}
+          {scope !== "video" && (
+            <section aria-label={t("channelFilters")}>
+              <h2>{t("channelFilters")}</h2>
+              <div className={styles.searchFilterGrid}>
+                {channelChoices.map(choice)}
+              </div>
+            </section>
+          )}
         </>
       )}
     </section>
@@ -523,8 +526,6 @@ export function Search({ provider }: { provider: Provider }) {
     qualityId: choiceId(applied, "quality"),
     yearFrom: applied.from ? Number(applied.from) : undefined,
     yearTo: applied.to ? Number(applied.to) : undefined,
-    parentId: applied.parent || undefined,
-    ids: applied.ids ? idList(applied.ids) : undefined,
     sort,
   };
   const channel = {
@@ -605,7 +606,11 @@ export function Search({ provider }: { provider: Provider }) {
           {active ? t("filtersCount", { count: active }) : t("filters")}
         </Action>
       </form>
-      <ChipGroup label={t("searchScope")} scrollStart>
+      <ChipGroup
+        label={t("searchScope")}
+        className={styles.searchScopes}
+        scrollStart
+      >
         {scopeChoices.map((value) => (
           <Chip
             key={value}

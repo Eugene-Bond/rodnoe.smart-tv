@@ -56,6 +56,7 @@ interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   focusId: string;
   selected?: boolean;
   onDown?: () => void;
+  onUp?: () => void;
   onFocused?: () => void;
 }
 export function FocusButton({
@@ -65,6 +66,7 @@ export function FocusButton({
   className = "",
   onClick,
   onDown,
+  onUp,
   onFocused,
   ...rest
 }: ButtonProps) {
@@ -76,8 +78,10 @@ export function FocusButton({
     focusKey: focusId,
     focusable: enabled && !rest.disabled,
     onArrowPress: (direction) => {
-      if (direction !== "down" || !onDown) return true;
-      onDown();
+      const move =
+        direction === "down" ? onDown : direction === "up" ? onUp : undefined;
+      if (!move) return true;
+      move();
       return false;
     },
   });

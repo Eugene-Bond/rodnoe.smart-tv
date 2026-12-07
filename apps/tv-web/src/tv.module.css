@@ -1860,6 +1860,23 @@
   margin-top: 0.25rem;
   color: var(--text-muted);
 }
+.searchBar .action:focus,
+.searchBar .action[data-focused],
+.searchScopes .chip:focus,
+.searchScopes .chip[data-focused],
+.searchFilters .focusable:focus,
+.searchFilters .focusable[data-focused] {
+  background: var(--focus-fill);
+  color: var(--focus-ink);
+  outline: 0.15rem solid var(--focus-ring);
+  outline-offset: 0.1rem;
+  box-shadow: none;
+  transform: none;
+}
+.searchChoice:focus small,
+.searchChoice[data-focused] small {
+  color: inherit;
+}
 .searchFilterInput {
   display: grid;
   align-content: end;
@@ -1880,7 +1897,12 @@
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 0.6rem;
+}
+.searchFilterActions {
+  margin: -0.3rem;
+}
+.searchFilterActions > * {
+  margin: 0.3rem;
 }
 .searchFilterHead {
   justify-content: space-between;
@@ -1889,11 +1911,15 @@
 .searchOptions {
   display: flex;
   flex-wrap: wrap;
-  gap: 0.5rem;
+  margin: -0.25rem;
 }
 .searchOptions button {
-  max-width: 100%;
+  margin: 0.25rem;
+  max-width: calc(100% - 0.5rem);
   white-space: normal;
+}
+.searchOptions button[aria-pressed="false"] svg {
+  visibility: hidden;
 }
 .searchSelectionCount,
 .searchFilterError {

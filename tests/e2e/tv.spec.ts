@@ -250,31 +250,53 @@ test("the guide browses dates and opens live or upcoming programme details", asy
 test("search combines provider filters and restores keyboard focus after applying them", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 806, height: 454 });
   await page.goto("/");
   await nav(page, "Search").click();
   await page.getByRole("button", { name: "Videos", exact: true }).click();
   const filters = page.getByRole("button", { name: /^Filters/ });
   await filters.focus();
   await page.keyboard.press("Enter");
+  const type = page.getByRole("button", { name: /^Content type/ });
+  await expect(type).toBeFocused();
+  await expect(type).toBeInViewport({ ratio: 1 });
+  await expect(type).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(type).toHaveCSS("outline-style", "solid");
   await expect(
-    page.getByRole("button", { name: /^Content type/ }),
-  ).toBeFocused();
+    page.getByRole("region", { name: "Video filters" }).getByRole("textbox"),
+  ).toHaveCount(2);
   const genres = page.getByRole("button", { name: /^Genre/ });
-  await genres.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(genres).toBeFocused();
+  await expect(genres).toHaveCSS("outline-style", "solid");
+  await expect(type).toHaveCSS("outline-style", "none");
   await page.keyboard.press("Enter");
+  const genrePicker = page.getByRole("group", { name: "Genre" });
+  const any = genrePicker.getByRole("button", { name: "Any", exact: true });
+  await expect(any).toBeFocused();
+  await expect(any).toHaveCSS("outline-style", "solid");
   const done = page.getByRole("button", { name: "Done" });
+  await page.keyboard.press("ArrowUp");
   await expect(done).toBeFocused();
   await page.keyboard.press("ArrowDown");
-  const genrePicker = page.getByRole("group", { name: "Genre" });
-  await expect(genrePicker.locator("button:focus")).toHaveAttribute(
-    "aria-pressed",
-    /true|false/,
-  );
+  await expect(any).toBeFocused();
+  const adventure = genrePicker.getByRole("button", { name: "Adventure" });
+  await expect(adventure).toBeVisible();
+  await page.keyboard.press("ArrowRight");
+  await expect(adventure).toBeFocused();
+  await expect(adventure).toBeInViewport({ ratio: 1 });
+  await expect(adventure).toHaveCSS("background-color", "rgb(255, 255, 255)");
+  await expect(adventure.locator("svg")).toHaveCSS("visibility", "hidden");
+  await page.keyboard.press("Enter");
+  await expect(adventure).toHaveAttribute("aria-pressed", "true");
+  await expect(adventure.locator("svg")).toHaveCSS("visibility", "visible");
   await genrePicker.getByRole("button", { name: "Documentary" }).click();
-  await genrePicker.getByRole("button", { name: "Adventure" }).click();
   await page.keyboard.press("Escape");
   await expect(genres).toBeFocused();
   await expect(genres).toContainText("2 selected");
+  await page.keyboard.press("Enter");
+  await expect(adventure).toBeFocused();
+  await page.keyboard.press("Escape");
   await page.getByRole("button", { name: /^Country/ }).click();
   await page.getByRole("button", { name: "Canada", exact: true }).click();
   await page.getByLabel("From year").fill("2026");
@@ -284,6 +306,7 @@ test("search combines provider filters and restores keyboard focus after applyin
   await expect(page.getByRole("alert")).toHaveText(
     "Enter four-digit years in ascending order.",
   );
+  await expect(page.getByLabel("From year")).toBeFocused();
   await page.getByLabel("From year").fill("2025");
   await apply.click();
   await expect(filters).toBeFocused();

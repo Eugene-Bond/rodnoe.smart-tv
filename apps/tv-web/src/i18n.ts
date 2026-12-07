@@ -88,11 +88,7 @@ const en = {
   unspecifiedLanguage: "Unspecified language",
   yearFrom: "From year",
   yearTo: "To year",
-  parentId: "Parent ID",
-  titleIds: "Title IDs",
   searchYearError: "Enter four-digit years in ascending order.",
-  searchIdsError:
-    "Enter a numeric parent ID or up to 100 numeric title IDs separated by commas.",
   searchTypeMovie: "Movie",
   searchTypeSeries: "TV series",
   searchTypeSeason: "Season",
@@ -294,11 +290,7 @@ const ru: Record<keyof typeof en, string> = {
   unspecifiedLanguage: "Язык не указан",
   yearFrom: "Год от",
   yearTo: "Год до",
-  parentId: "ID сериала, сезона или коллекции",
-  titleIds: "ID видео",
   searchYearError: "Введите четырёхзначные годы в порядке возрастания.",
-  searchIdsError:
-    "Введите числовой ID сериала, сезона или коллекции либо до 100 числовых ID видео через запятую.",
   searchTypeMovie: "Фильм",
   searchTypeSeries: "Сериал",
   searchTypeSeason: "Сезон",
