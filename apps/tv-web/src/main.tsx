@@ -5,7 +5,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import {
-  Archive,
+  Archive as ArchiveIcon,
   CalendarDays,
   Clapperboard,
   Film,
@@ -37,8 +37,11 @@ import {
   DEMO_ACCOUNT,
   type FixtureScenario,
 } from "../../../packages/test-fixtures";
+import "./theme.css";
 import {
   Action,
+  Artwork,
+  cx,
   FocusButton,
   FocusInput,
   FocusScope,
@@ -56,6 +59,7 @@ import {
 } from "./native";
 import { Details, PlayerScreen } from "./player";
 import {
+  Archive,
   Catalogue,
   Guide,
   Home,
@@ -65,7 +69,8 @@ import {
   Search,
   Settings,
 } from "./screens";
-import { useApp, type Section } from "./state";
+import { applySkin, applyViewportScale } from "./skin";
+import { useApp, type Ambient, type Section } from "./state";
 import styles from "./tv.module.css";
 
 const mode = import.meta.env.MODE;
@@ -96,7 +101,7 @@ const primary = [
   ["home", House],
   ["live", TvMinimal],
   ["guide", CalendarDays],
-  ["archive", Archive],
+  ["archive", ArchiveIcon],
 ] as const;
 const library = [
   ["movies", Film],
@@ -109,9 +114,30 @@ function Brand() {
   return (
     <div className={styles.brand}>
       <img src="./icon.png" width="35" height="35" alt="" />
-      <span>
-        RODNOE<span>TV</span>
+      <span className={styles.brandWord}>
+        Rodnoe<span>TV</span>
       </span>
+    </div>
+  );
+}
+
+/** Artwork of the last focused item, faded in behind the section. */
+function AmbientBackdrop() {
+  const ambient = useApp((state) => state.ambient);
+  const [shown, setShown] = useState<Ambient>();
+  useEffect(() => {
+    const timer = setTimeout(() => setShown(ambient), 250);
+    return () => clearTimeout(timer);
+  }, [ambient]);
+  if (!shown || (!shown.image && shown.art === undefined)) return null;
+  return (
+    <div className={styles.ambient} aria-hidden="true">
+      <div
+        key={`${shown.image ?? ""}:${shown.art ?? ""}`}
+        className={cx(styles.ambientLayer, shown.logo && styles.ambientLogo)}
+      >
+        <Artwork item={shown} />
+      </div>
     </div>
   );
 }
@@ -130,12 +156,13 @@ function Sidebar({ section }: { section: Section }) {
       className={styles.navItem}
       selected={id === section}
       aria-label={t(id)}
+      title={t(id)}
       data-scroll-start={id === "search" ? "" : undefined}
       aria-current={id === section ? "page" : undefined}
       onClick={() => goto(id)}
     >
-      <Icon size={20} strokeWidth={1.8} />
-      <span>{t(id)}</span>
+      <Icon size={20} strokeWidth={1.9} />
+      <span className={styles.navLabel}>{t(id)}</span>
     </FocusButton>
   );
   return (
@@ -151,7 +178,7 @@ function Sidebar({ section }: { section: Section }) {
         {demo && (
           <span className={styles.demoBadge}>
             <i />
-            {t("demo")}
+            <span>{t("demo")}</span>
           </span>
         )}
       </div>
@@ -246,7 +273,7 @@ function Login({
   if (restoring)
     return (
       <main className={styles.login}>
-        <div className={styles.loginPanel}>
+        <div className={styles.loginRestoring}>
           <Brand />
           <Status loading text={t("restoringSignIn")} />
         </div>
@@ -254,54 +281,63 @@ function Login({
     );
   return (
     <main className={styles.login}>
-      <form className={styles.loginPanel} onSubmit={submit}>
-        <Brand />
-        <h1>{t("signIn")}</h1>
-        <p>{t(demo ? "demoSignIn" : "signInText")}</p>
-        {expired && !error && <Status error={new ProviderError("expired")} />}
-        {canRetrySaved && (
+      <div className={styles.loginArt} aria-hidden="true">
+        <img src="./art/lighthouse.webp" alt="" />
+        <div className={styles.loginTagline}>
+          <h2>{t("signInTagline")}</h2>
+          <p>{t("signInTaglineText")}</p>
+        </div>
+      </div>
+      <div className={styles.loginSide}>
+        <form className={styles.loginPanel} onSubmit={submit}>
+          <Brand />
+          <h1>{t("signIn")}</h1>
+          <p>{t(demo ? "demoSignIn" : "signInText")}</p>
+          {expired && !error && <Status error={new ProviderError("expired")} />}
+          {canRetrySaved && (
+            <Action
+              focusId="login-retry-saved"
+              disabled={busy}
+              onClick={() => void restore()}
+            >
+              {t("retrySavedSignIn")}
+            </Action>
+          )}
+          <label className={styles.field}>
+            {t("username")}
+            <FocusInput
+              focusId="login-user"
+              id="login-username"
+              autoComplete="username"
+              maxLength={128}
+              value={username}
+              required
+              onChange={(event) => setUsername(event.target.value)}
+            />
+          </label>
+          <label className={styles.field}>
+            {t("password")}
+            <FocusInput
+              focusId="login-password"
+              type="password"
+              autoComplete="current-password"
+              maxLength={256}
+              value={password}
+              required
+              onChange={(event) => setPassword(event.target.value)}
+            />
+          </label>
           <Action
-            focusId="login-retry-saved"
+            focusId="login-submit"
+            tone="primary"
             disabled={busy}
-            onClick={() => void restore()}
+            type="submit"
           >
-            {t("retrySavedSignIn")}
+            {t(busy ? "loading" : "signIn")}
           </Action>
-        )}
-        <label className={styles.field}>
-          {t("username")}
-          <FocusInput
-            focusId="login-user"
-            id="login-username"
-            autoComplete="username"
-            maxLength={128}
-            value={username}
-            required
-            onChange={(event) => setUsername(event.target.value)}
-          />
-        </label>
-        <label className={styles.field}>
-          {t("password")}
-          <FocusInput
-            focusId="login-password"
-            type="password"
-            autoComplete="current-password"
-            maxLength={256}
-            value={password}
-            required
-            onChange={(event) => setPassword(event.target.value)}
-          />
-        </label>
-        <Action
-          focusId="login-submit"
-          tone="primary"
-          disabled={busy}
-          type="submit"
-        >
-          {t(busy ? "loading" : "signIn")}
-        </Action>
-        {error ? <Status error={error} /> : null}
-      </form>
+          {error ? <Status error={error} /> : null}
+        </form>
+      </div>
     </main>
   );
 }
@@ -318,9 +354,9 @@ function renderSection(
     case "live":
       return <Live provider={provider} />;
     case "guide":
-      return <Guide key="guide" provider={provider} archive={false} />;
+      return <Guide provider={provider} />;
     case "archive":
-      return <Guide key="archive" provider={provider} archive />;
+      return <Archive provider={provider} />;
     case "movies":
       return (
         <Catalogue
@@ -477,6 +513,7 @@ function App() {
     <>
       <FocusScope.Provider value={!overlay}>
         <div className={styles.shell} inert={Boolean(overlay)}>
+          <AmbientBackdrop />
           <Sidebar section={section} />
           <main
             ref={sectionScroll}
@@ -513,6 +550,8 @@ function App() {
   );
 }
 
+applySkin();
+applyViewportScale(mode);
 init({
   shouldFocusDOMNode: true,
   domNodeFocusOptions: { preventScroll: true },
@@ -525,6 +564,14 @@ document.addEventListener("keydown", (event) => {
   if (event.key.startsWith("Arrow") || (event.key === "Enter" && event.repeat))
     event.preventDefault();
 });
+// The rail expands only for remote/keyboard use; pointers keep it compact.
+const setInput = (input: "keys" | "pointer") => {
+  if (document.documentElement.dataset.input !== input)
+    document.documentElement.dataset.input = input;
+};
+window.addEventListener("keydown", () => setInput("keys"), true);
+window.addEventListener("pointermove", () => setInput("pointer"), true);
+window.addEventListener("pointerdown", () => setInput("pointer"), true);
 document.addEventListener("focusin", (event) => {
   const element = event.target as HTMLElement | null;
   if (element?.matches("input, textarea, select")) pause();

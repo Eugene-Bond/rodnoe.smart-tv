@@ -1,0 +1,240 @@
+/*
+ * Design tokens and skins. Components consume only these semantic tokens.
+ * Build target is chrome79: no `inset`, `aspect-ratio`, flex `gap`, `:is()`.
+ */
+@import "@fontsource-variable/inter/wght.css";
+
+:root,
+html[data-skin="cinema"] {
+  --bg: #06070a;
+  --bg-rgb: 6, 7, 10;
+  --rail-bg: rgba(10, 12, 16, 0.97);
+  --ambient-scrim:
+    linear-gradient(90deg, rgba(6, 7, 10, 0.92) 8%, rgba(6, 7, 10, 0.2) 75%),
+    linear-gradient(0deg, #06070a 12%, rgba(6, 7, 10, 0.1) 85%);
+  --bg-raised: #0d0f14;
+  --surface: #14171e;
+  --surface-strong: #1e222b;
+  --surface-hover: #282d38;
+  --hairline: rgba(255, 255, 255, 0.08);
+  --text: #f5f6f8;
+  --text-muted: #9aa1ad;
+  --text-faint: #646b78;
+  --accent: #ffffff;
+  --accent-ink: #08090c;
+  --brand: #ff4d5a;
+  --live: #ff4d5a;
+  --progress: #ff4d5a;
+  --selected-bg: rgba(255, 255, 255, 0.16);
+  --selected-ink: #ffffff;
+  --selected-border: rgba(255, 255, 255, 0.4);
+  --focus-ring: #ffffff;
+  --focus-fill: #ffffff;
+  --focus-ink: #08090c;
+  --focus-scale: 1.06;
+  --focus-shadow: 0 0 0 0.19rem #ffffff, 0 1.1rem 2.6rem rgba(0, 0, 0, 0.65);
+  --radius-card: 0.8rem;
+  --radius-control: 999px;
+  --radius-panel: 1.1rem;
+  --panel-bg: #12151c;
+  --panel-border: rgba(255, 255, 255, 0.06);
+  --panel-blur: none;
+  --scrim: rgba(6, 7, 10, 0.88);
+  --font-display: "Inter Variable", Inter, system-ui, sans-serif;
+  --display-weight: 760;
+  --display-case: none;
+  --display-tracking: -0.035em;
+  --logo-plate: linear-gradient(160deg, #2b303b, #171a21);
+  --placeholder: linear-gradient(150deg, #2a2f3b, #12151b);
+  --ambient-opacity: 0.32;
+  --ambient-blur: 0px;
+  --ambient-scale: 1.04;
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur: 180ms;
+}
+
+html[data-skin="glass"] {
+  --bg: #070913;
+  --bg-rgb: 7, 9, 19;
+  --rail-bg: rgba(14, 18, 36, 0.62);
+  --ambient-scrim: linear-gradient(
+    180deg,
+    rgba(7, 9, 19, 0.25),
+    rgba(7, 9, 19, 0.7)
+  );
+  --bg-raised: rgba(18, 22, 40, 0.55);
+  --surface: rgba(255, 255, 255, 0.07);
+  --surface-strong: rgba(255, 255, 255, 0.11);
+  --surface-hover: rgba(255, 255, 255, 0.17);
+  --hairline: rgba(255, 255, 255, 0.14);
+  --text: #f4f6ff;
+  --text-muted: #aab2cf;
+  --text-faint: #737b99;
+  --accent: rgba(255, 255, 255, 0.94);
+  --accent-ink: #0b1020;
+  --brand: #8fb0ff;
+  --live: #ff6b8b;
+  --progress: #8fd8ff;
+  --selected-bg: rgba(143, 176, 255, 0.26);
+  --selected-ink: #ffffff;
+  --selected-border: rgba(170, 196, 255, 0.55);
+  --focus-ring: #b8d4ff;
+  --focus-fill: rgba(255, 255, 255, 0.94);
+  --focus-ink: #0b1020;
+  --focus-scale: 1.06;
+  --focus-shadow:
+    0 0 0 0.16rem rgba(255, 255, 255, 0.95),
+    0 0 1.6rem 0.2rem rgba(143, 176, 255, 0.55),
+    0 1rem 2.4rem rgba(0, 0, 0, 0.45);
+  --radius-card: 1.15rem;
+  --radius-control: 999px;
+  --radius-panel: 1.5rem;
+  --panel-bg: rgba(20, 25, 46, 0.42);
+  --panel-border: rgba(255, 255, 255, 0.14);
+  --panel-blur: blur(24px) saturate(1.5);
+  --scrim: rgba(7, 9, 19, 0.6);
+  --display-weight: 680;
+  --display-tracking: -0.03em;
+  --logo-plate: linear-gradient(
+    160deg,
+    rgba(255, 255, 255, 0.2),
+    rgba(255, 255, 255, 0.06)
+  );
+  --placeholder: linear-gradient(
+    150deg,
+    rgba(143, 176, 255, 0.3),
+    rgba(255, 107, 139, 0.14)
+  );
+  --ambient-opacity: 0.95;
+  --ambient-blur: 44px;
+  --ambient-scale: 1.25;
+}
+
+html[data-skin="bold"] {
+  --bg: #0d0a1c;
+  --bg-rgb: 13, 10, 28;
+  --rail-bg: #120e26;
+  --ambient-scrim: none;
+  --bg-raised: #140f2b;
+  --surface: #1b1538;
+  --surface-strong: #251d4b;
+  --surface-hover: #30265f;
+  --hairline: rgba(255, 255, 255, 0.1);
+  --text: #ffffff;
+  --text-muted: #b6aedb;
+  --text-faint: #7a71a3;
+  --accent: #ff2e63;
+  --accent-ink: #ffffff;
+  --brand: #ff2e63;
+  --live: #ff2e63;
+  --progress: #ffd23f;
+  --selected-bg: #ff2e63;
+  --selected-ink: #ffffff;
+  --selected-border: #ff2e63;
+  --focus-ring: #ffd23f;
+  --focus-fill: #ffd23f;
+  --focus-ink: #14102a;
+  --focus-scale: 1.04;
+  --focus-shadow: 0 0 0 0.24rem #ffd23f;
+  --radius-card: 0.4rem;
+  --radius-control: 0.4rem;
+  --radius-panel: 0.55rem;
+  --panel-bg: #161130;
+  --panel-border: transparent;
+  --panel-blur: none;
+  --scrim: rgba(13, 10, 28, 0.92);
+  --display-weight: 900;
+  --display-case: uppercase;
+  --display-tracking: -0.015em;
+  --logo-plate: linear-gradient(160deg, #2e2560, #1a1438);
+  --placeholder: linear-gradient(150deg, #ff2e63, #5b1bd6);
+  --ambient-opacity: 0;
+}
+
+:root {
+  --rail-collapsed: 4.75rem;
+  --rail-expanded: 16rem;
+  --gutter: 2.6rem;
+  --page-left: calc(var(--rail-collapsed) + var(--gutter));
+  --page-right: var(--gutter);
+}
+@media (max-width: 760px) {
+  :root {
+    --gutter: 1.2rem;
+    --rail-collapsed: 4rem;
+  }
+}
+
+/* 10-foot scaling: browser builds stay readable, TV builds keep proportions. */
+html {
+  font-size: clamp(14px, 1.05vw, 22px);
+}
+html.tv {
+  font-size: 1.5vw;
+}
+
+:root {
+  font-family: var(--font-display);
+  font-feature-settings: "cv11", "ss01";
+  background: var(--bg);
+  color: var(--text);
+  color-scheme: dark;
+  font-synthesis: none;
+  -webkit-font-smoothing: antialiased;
+}
+* {
+  box-sizing: border-box;
+}
+body {
+  margin: 0;
+  min-width: 340px;
+  background: var(--bg);
+}
+button,
+input,
+select {
+  font: inherit;
+  color: inherit;
+}
+button {
+  cursor: pointer;
+}
+button:disabled {
+  cursor: default;
+  opacity: 0.42;
+}
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+h1 {
+  font-size: 2.6rem;
+  font-weight: var(--display-weight);
+  letter-spacing: var(--display-tracking);
+  text-transform: var(--display-case);
+  line-height: 1.02;
+}
+h2 {
+  font-size: 1.2rem;
+  font-weight: 700;
+  letter-spacing: -0.015em;
+}
+p {
+  line-height: 1.5;
+}
+::selection {
+  background: var(--brand);
+  color: #fff;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+    scroll-behavior: auto !important;
+  }
+}

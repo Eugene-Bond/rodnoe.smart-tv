@@ -16,6 +16,21 @@ The separate Fire TV APK targets Android-based Fire OS 6 or later. It requires t
 
 LG packaged apps cannot use HTTP cookies. Verify the form-encoded session parameter on a packaged physical TV. HTTPS stream URLs are currently required by the app. Provider example URLs using HTTP are historical samples. See [web engine](https://webostv.developer.lge.com/develop/specifications/web-api-and-web-engine), [LG streaming support](https://webostv.developer.lge.com/develop/specifications/streaming-protocol-drm), and [provider HLS/PSTS guide](https://file-teleport.com/iptv/core/files/API_HLS.pdf).
 
+## Interface skins and 10-foot scaling
+
+The TV client ships three skins, selectable under Settings → Appearance and stored per device: Cinema (default), Glass and Bold. TV builds (`webos*`, `android*`, `firetv-test`) size the interface from the viewport width so layouts keep the same proportions on every screen. The navigation rail expands only for remote or keyboard input.
+
+| Check                                                      | Mock (browser) | Physical device |
+| ---------------------------------------------------------- | -------------- | --------------- |
+| All three skins render and persist (Chromium e2e)          | Verified       | Not verified    |
+| D-pad focus, rail expansion and load-more focus at 806×454 | Verified       | Not verified    |
+| Glass blur and ambient artwork performance                 | Not measured   | Not verified    |
+| Real provider logos and poster-only titles in each skin    | Not available  | Not verified    |
+| Player on-screen controls auto-hide and first-key reveal   | Manual check   | Not verified    |
+| Firefox and WebKit e2e runs for the redesign               | Not run        | —               |
+
+Glass uses `backdrop-filter` and a blurred artwork layer. Measure it on the oldest supported webOS TV and on a Fire TV Stick before making it a default. Bold avoids blur and shadows and is the lightest skin on older hardware.
+
 ## Subscriber playback observations
 
 - Browser sign-in, live TV, and catch-up archive played with the project-specific provider endpoint.

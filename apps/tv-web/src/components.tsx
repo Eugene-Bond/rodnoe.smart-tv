@@ -6,15 +6,16 @@ import {
   setFocus,
   useFocusable,
 } from "@noriginmedia/norigin-spatial-navigation";
-import { ImageOff, LockKeyhole, Play, RotateCw, TvMinimal } from "lucide-react";
+import { CircleAlert, Inbox, LockKeyhole, Play, RotateCw } from "lucide-react";
 import {
   createContext,
   useContext,
+  useEffect,
+  useState,
   type ButtonHTMLAttributes,
   type CSSProperties,
   type InputHTMLAttributes,
   type ReactNode,
-  type SelectHTMLAttributes,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -23,6 +24,7 @@ import {
   type Channel,
   type Content,
 } from "../../../packages/provider-core";
+import { useApp, type Ambient } from "./state";
 import styles from "./tv.module.css";
 
 export function focusElement(id: string, fallback?: string) {
@@ -46,10 +48,15 @@ function revealFocus(element: HTMLElement) {
   }
 }
 
+export function cx(...names: (string | false | undefined)[]) {
+  return names.filter(Boolean).join(" ");
+}
+
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   focusId: string;
   selected?: boolean;
   onDown?: () => void;
+  onFocused?: () => void;
 }
 export function FocusButton({
   focusId,
@@ -58,6 +65,7 @@ export function FocusButton({
   className = "",
   onClick,
   onDown,
+  onFocused,
   ...rest
 }: ButtonProps) {
   const enabled = useContext(FocusScope);
@@ -76,6 +84,7 @@ export function FocusButton({
   return (
     <button
       ref={ref}
+      type="button"
       {...rest}
       data-focus-id={focusId}
       className={`${styles.focusable} ${className}`}
@@ -84,6 +93,7 @@ export function FocusButton({
       onFocus={(event) => {
         if (getCurrentFocusKey() !== focusId) focusSelf();
         revealFocus(event.currentTarget);
+        onFocused?.();
       }}
       onClick={onClick}
     >
@@ -94,14 +104,58 @@ export function FocusButton({
 
 export function Action({
   tone = "secondary",
+  round,
   className = "",
   ...props
-}: ButtonProps & { tone?: "primary" | "secondary" | "plain" }) {
+}: ButtonProps & {
+  tone?: "primary" | "secondary" | "plain";
+  round?: boolean;
+}) {
   return (
     <FocusButton
       {...props}
-      className={`${styles.action} ${styles[tone]} ${className}`}
+      className={cx(
+        styles.action,
+        styles[tone],
+        round && styles.round,
+        className,
+      )}
     />
+  );
+}
+
+/** A toggle pill; `selected` is exposed to assistive technology as pressed. */
+export function Chip({ selected, ...props }: ButtonProps) {
+  return (
+    <FocusButton
+      {...props}
+      selected={selected}
+      aria-pressed={Boolean(selected)}
+      className={cx(styles.chip, props.className)}
+    />
+  );
+}
+
+export function ChipGroup({
+  label,
+  children,
+  className,
+  scrollStart,
+}: {
+  label: string;
+  children: ReactNode;
+  className?: string;
+  scrollStart?: boolean;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label={label}
+      className={cx(styles.chips, className)}
+      data-scroll-start={scrollStart ? "" : undefined}
+    >
+      {children}
+    </div>
   );
 }
 
@@ -134,36 +188,29 @@ export function FocusInput({
   );
 }
 
-export function FocusSelect({
-  focusId,
-  ...props
-}: SelectHTMLAttributes<HTMLSelectElement> & { focusId: string }) {
-  const enabled = useContext(FocusScope);
-  const { ref, focusSelf } = useFocusable<object, HTMLSelectElement>({
-    focusKey: focusId,
-    focusable: enabled,
-  });
-  return (
-    <select
-      {...props}
-      data-focus-id={focusId}
-      ref={ref}
-      onFocus={(event) => {
-        if (getCurrentFocusKey() !== focusId) focusSelf();
-        revealFocus(event.currentTarget);
-      }}
-    />
-  );
+function initials(label?: string) {
+  if (!label) return "";
+  const words = label
+    .replace(/[^\p{L}\p{N}\s]/gu, " ")
+    .split(/\s+/)
+    .filter(Boolean);
+  return words
+    .slice(0, 2)
+    .map((word) => Array.from(word)[0])
+    .join("")
+    .toLocaleUpperCase();
 }
 
 export function Artwork({
   item,
   kind = "content",
   eager = false,
+  label,
 }: {
   item: Pick<Content, "image" | "fixtureArt">;
   kind?: "content" | "channel";
   eager?: boolean;
+  label?: string;
 }) {
   const art = item.fixtureArt;
   const style =
@@ -175,9 +222,10 @@ export function Artwork({
         } as CSSProperties);
   return (
     <div
-      className={`${styles.art} ${kind === "channel" ? styles.channelArt : ""}`}
+      className={cx(styles.art, kind === "channel" && styles.channelArt)}
       aria-hidden="true"
     >
+      <div className={styles.artFallback}>{initials(label)}</div>
       {item.image && (
         <img
           src={item.image}
@@ -191,11 +239,43 @@ export function Artwork({
         />
       )}
       {style && <div className={styles.sprite} style={style} />}
-      <div className={styles.artFallback}>
-        {kind === "channel" ? <TvMinimal size={30} /> : <ImageOff size={28} />}
-      </div>
     </div>
   );
+}
+
+export function ChannelLogo({
+  channel,
+  className,
+}: {
+  channel: Pick<Channel, "image" | "fixtureArt" | "title">;
+  className?: string;
+}) {
+  return (
+    <span className={cx(styles.logo, className)}>
+      <Artwork item={channel} kind="channel" label={channel.title} />
+    </span>
+  );
+}
+
+export function ProgressBar({
+  value,
+  className,
+}: {
+  value: number;
+  className?: string;
+}) {
+  return (
+    <span className={cx(styles.progress, className)} aria-hidden="true">
+      <span style={{ width: `${Math.max(0, Math.min(1, value)) * 100}%` }} />
+    </span>
+  );
+}
+
+function ambientFor(item: Content): Ambient {
+  return {
+    image: item.backdrop ?? item.image,
+    art: item.fixtureArt,
+  };
 }
 
 export function ContentCard({
@@ -214,19 +294,20 @@ export function ContentCard({
   return (
     <FocusButton
       focusId={id}
-      className={`${styles.card} ${poster ? styles.posterCard : ""}`}
+      className={cx(styles.card, poster ? styles.posterCard : styles.wideCard)}
       onClick={onClick}
+      onFocused={() => useApp.getState().setAmbient(ambientFor(item))}
       data-item={item.id}
     >
       <div className={styles.cardMedia}>
-        <Artwork item={item} />
+        <Artwork item={item} label={item.title} />
         {item.protected && (
-          <LockKeyhole className={styles.cardLock} size={16} />
+          <span className={styles.cardBadge}>
+            <LockKeyhole size={14} aria-hidden="true" />
+          </span>
         )}
         {progress !== undefined && (
-          <span className={styles.cardProgress}>
-            <span style={{ width: `${progress * 100}%` }} />
-          </span>
+          <ProgressBar value={progress} className={styles.cardProgress} />
         )}
       </div>
       <strong>{item.title}</strong>
@@ -235,6 +316,16 @@ export function ContentCard({
       )}
     </FocusButton>
   );
+}
+
+/** Re-renders the caller once a minute so live progress stays current. */
+export function useMinuteClock() {
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    const timer = setInterval(() => setNow(Date.now()), 30_000);
+    return () => clearInterval(timer);
+  }, []);
+  return now;
 }
 
 export function ChannelCard({
@@ -247,45 +338,62 @@ export function ChannelCard({
   onClick: () => void;
 }) {
   const { t } = useTranslation();
+  const now = useMinuteClock();
+  const current = channel.current;
+  const left = current
+    ? Math.max(1, Math.round((current.end - now) / 60_000))
+    : undefined;
   return (
     <FocusButton
       focusId={id}
-      className={`${styles.card} ${styles.channelCard}`}
+      className={cx(styles.card, styles.channelCard)}
       onClick={onClick}
+      onFocused={() =>
+        useApp.getState().setAmbient({
+          image: channel.image,
+          art: channel.fixtureArt,
+          logo: channel.fixtureArt === undefined,
+        })
+      }
       data-item={channel.id}
       aria-label={`${t("watchLabel")} ${channel.title}`}
     >
       <div className={styles.cardMedia}>
-        <Artwork item={channel} kind="channel" />
-        <div className={styles.channelOverlay}>
-          <span className={styles.channelNumber}>
-            {String(channel.number).padStart(2, "0")}
-          </span>
-          <strong>{channel.title}</strong>
-        </div>
+        <Artwork item={channel} kind="channel" label={channel.title} />
+        <div className={styles.channelShade} />
+        <span className={styles.channelNumber}>
+          {String(channel.number).padStart(2, "0")}
+        </span>
+        {channel.fixtureArt !== undefined && (
+          <strong className={styles.channelName}>{channel.title}</strong>
+        )}
         <span className={styles.channelPlay}>
           {channel.protected ? (
-            <LockKeyhole size={15} />
+            <LockKeyhole size={14} />
           ) : (
-            <Play size={15} fill="currentColor" />
+            <Play size={14} fill="currentColor" />
           )}
         </span>
-        {channel.current && (
-          <span className={styles.cardProgress}>
-            <span
-              style={{
-                width: `${programProgress(channel.current, Date.now()) * 100}%`,
-              }}
-            />
-          </span>
+        {current && (
+          <ProgressBar
+            value={programProgress(current, now)}
+            className={styles.cardProgress}
+          />
         )}
       </div>
-      <strong>{channel.current?.title ?? channel.title}</strong>
-      {channel.next && (
-        <small>
-          {t("next")} · {channel.next.title}
-        </small>
-      )}
+      <strong>{current?.title ?? channel.title}</strong>
+      <small>
+        {current ? (
+          <>
+            {channel.title}
+            {left !== undefined && ` · ${t("minutesLeft", { minutes: left })}`}
+          </>
+        ) : channel.next ? (
+          `${t("next")} · ${channel.next.title}`
+        ) : (
+          channel.title
+        )}
+      </small>
     </FocusButton>
   );
 }
@@ -312,13 +420,57 @@ export function Row({
         </h2>
         {extra}
       </div>
-      <div
-        className={`${styles.row} ${posters ? styles.posterRow : ""}`}
-        data-row
-      >
+      <div className={cx(styles.row, posters && styles.posterRow)} data-row>
         {children}
       </div>
     </section>
+  );
+}
+
+export function Skeleton({
+  count = 6,
+  posters,
+  grid,
+}: {
+  count?: number;
+  posters?: boolean;
+  grid?: boolean;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div
+      className={cx(
+        grid ? styles.grid : styles.row,
+        posters && (grid ? styles.posterGrid : styles.posterRow),
+      )}
+      role="status"
+      aria-label={t("loading")}
+    >
+      {Array.from({ length: count }, (_, index) => (
+        <div
+          key={index}
+          className={cx(
+            styles.card,
+            styles.skeleton,
+            posters ? styles.posterCard : styles.wideCard,
+          )}
+          aria-hidden="true"
+        >
+          <div className={styles.cardMedia} />
+          <i />
+          <i />
+        </div>
+      ))}
+    </div>
+  );
+}
+
+export function Spinner({ label }: { label?: string }) {
+  return (
+    <span className={styles.spinnerWrap} role={label ? "status" : undefined}>
+      <span className={styles.spinner} aria-hidden="true" />
+      {label && <span>{label}</span>}
+    </span>
   );
 }
 
@@ -345,14 +497,28 @@ export function Status({
         )
       : t(loading ? "loading" : "empty"));
   return (
-    <div className={styles.status} role={error ? "alert" : "status"}>
-      <p>{message}</p>
-      {retry && (
-        <Action focusId="status-retry" onClick={retry}>
-          <RotateCw size={17} />
-          {t("retry")}
-        </Action>
-      )}
+    <div
+      className={cx(styles.status, error ? styles.statusError : undefined)}
+      role={error ? "alert" : "status"}
+    >
+      <span className={styles.statusIcon} aria-hidden="true">
+        {error ? (
+          <CircleAlert size={20} />
+        ) : loading ? (
+          <span className={styles.spinner} />
+        ) : (
+          <Inbox size={20} />
+        )}
+      </span>
+      <div>
+        <p>{message}</p>
+        {retry && (
+          <Action focusId="status-retry" onClick={retry}>
+            <RotateCw size={17} />
+            {t("retry")}
+          </Action>
+        )}
+      </div>
     </div>
   );
 }

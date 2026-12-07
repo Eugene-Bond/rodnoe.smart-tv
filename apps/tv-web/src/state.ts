@@ -53,6 +53,12 @@ const overlayFocus = {
   program: "program-back",
   play: "player-back",
 };
+/** Artwork shown behind the page for the most recently focused item. */
+export interface Ambient {
+  image?: string;
+  art?: number;
+  logo?: boolean;
+}
 export interface View {
   overlay: Overlay;
   returnFocus: string;
@@ -62,6 +68,8 @@ interface State {
   overlays: View[];
   focus: string;
   library: Library;
+  ambient?: Ambient;
+  setAmbient(ambient: Ambient | undefined): void;
   goto(section: Section): void;
   open(overlay: Overlay, returnFocus: string): void;
   back(): void;
@@ -83,7 +91,24 @@ export const useApp = create<State>((set, get) => {
     overlays: [],
     focus: "nav-home",
     library: emptyLibrary(),
-    goto: (section) => set({ section, overlays: [], focus: `nav-${section}` }),
+    ambient: undefined,
+    setAmbient: (ambient) => {
+      const current = get().ambient;
+      if (
+        current?.image === ambient?.image &&
+        current?.art === ambient?.art &&
+        current?.logo === ambient?.logo
+      )
+        return;
+      set({ ambient });
+    },
+    goto: (section) =>
+      set({
+        section,
+        overlays: [],
+        focus: `nav-${section}`,
+        ambient: undefined,
+      }),
     open: (overlay, returnFocus) =>
       set((state) => ({
         overlays: [...state.overlays, { overlay, returnFocus }],
@@ -106,6 +131,7 @@ export const useApp = create<State>((set, get) => {
         overlays: [],
         focus: "nav-home",
         library: emptyLibrary(),
+        ambient: undefined,
       });
     },
     loadLibrary: (provider, account) => {

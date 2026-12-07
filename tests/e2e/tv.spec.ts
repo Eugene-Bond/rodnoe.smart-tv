@@ -191,8 +191,8 @@ test("live favorites, channel switching and archive playback", async ({
       .evaluate((video) => (video as HTMLVideoElement).currentTime),
   ).toBeGreaterThan(2);
   const selectedChannel = await page
-    .locator('[data-focus-id="archive-picker"] option:checked')
-    .textContent();
+    .locator('[data-focus-id^="archive-channel-"][aria-pressed="true"]')
+    .getAttribute("aria-label");
   await page.getByRole("button", { name: "Watch live" }).click();
   await waitForVideo(page);
   await expect(
@@ -218,7 +218,9 @@ test("the guide browses dates and opens live or upcoming programme details", asy
   await live.click();
   await expect(page.getByRole("button", { name: "Back" })).toBeFocused();
   await expect(
-    page.getByText("An hour of original documentary", { exact: false }),
+    page
+      .locator('[data-focus-scroll="overlay"]')
+      .getByText("An hour of original documentary", { exact: false }),
   ).toBeVisible();
   const watch = page.getByRole("button", { name: "Watch live" });
   await watch.click();
@@ -309,8 +311,14 @@ test("fixture empty, network and protected states", async ({ page }) => {
 test("movie genres and ordering survive a details visit", async ({ page }) => {
   await page.goto("/");
   await nav(page, "Movies").click();
-  await page.getByLabel("Genre").selectOption("Documentary");
-  await page.getByLabel("Sort by").selectOption("title");
+  const genre = page
+    .getByRole("group", { name: "Genre" })
+    .getByRole("button", { name: "Documentary", exact: true });
+  const sort = page
+    .getByRole("group", { name: "Sort by" })
+    .getByRole("button", { name: "Title (A–Z)", exact: true });
+  await genre.click();
+  await sort.click();
   const lighthouse = page.getByRole("button", {
     name: /Lighthouse at the Edge/,
   });
@@ -325,8 +333,8 @@ test("movie genres and ordering survive a details visit", async ({ page }) => {
     page.getByRole("heading", { name: "Where the Earth Rises" }),
   ).toBeVisible();
   await page.keyboard.press("Escape");
-  await expect(page.getByLabel("Genre")).toHaveValue("Documentary");
-  await expect(page.getByLabel("Sort by")).toHaveValue("title");
+  await expect(genre).toHaveAttribute("aria-pressed", "true");
+  await expect(sort).toHaveAttribute("aria-pressed", "true");
   await expect(summit).toBeFocused();
 });
 
@@ -342,4 +350,51 @@ test("playback error can resolve a fresh stream", async ({ page }) => {
   await waitForVideo(page);
   await expect(page.getByRole("alert")).toHaveCount(0);
   await expect(page.getByRole("button", { name: "Back" })).toBeFocused();
+});
+
+test("the appearance skin applies instantly and persists on this device", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await page.goto("/");
+  await expect(page.locator("html")).toHaveAttribute("data-skin", "cinema");
+  await nav(page, "Settings").click();
+  for (const [name, skin] of [
+    ["Glass", "glass"],
+    ["Bold", "bold"],
+  ] as const) {
+    const tile = page.getByRole("button", { name: new RegExp(`^${name}`) });
+    await tile.click();
+    await expect(tile).toHaveAttribute("aria-pressed", "true");
+    await expect(page.locator("html")).toHaveAttribute("data-skin", skin);
+    await nav(page, "Home").click();
+    await expect(
+      page.getByRole("heading", { name: "Lighthouse at the Edge" }),
+    ).toBeVisible();
+    await nav(page, "Settings").click();
+  }
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("data-skin", "bold");
+  expect(errors).toEqual([]);
+});
+
+test("the navigation rail expands for the remote and keeps content reachable", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const rail = page.getByRole("complementary");
+  const width = () =>
+    rail.evaluate((area) => area.getBoundingClientRect().width);
+  await expect(nav(page, "Home")).toBeFocused();
+  await expect.poll(width).toBeLessThan(100);
+  await page.keyboard.press("ArrowDown");
+  await expect(nav(page, "Live TV")).toBeFocused();
+  await expect.poll(width).toBeGreaterThan(200);
+  await page.keyboard.press("ArrowUp");
+  await page.keyboard.press("ArrowRight");
+  const watch = page.getByRole("button", { name: "Watch now" });
+  await expect(watch).toBeFocused();
+  await expect.poll(width).toBeLessThan(100);
+  await expect(watch).toBeInViewport({ ratio: 1 });
 });

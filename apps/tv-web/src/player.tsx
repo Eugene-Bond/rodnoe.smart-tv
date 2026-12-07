@@ -1,20 +1,35 @@
 import type Hls from "hls.js";
 import {
   ArrowLeft,
+  Captions,
+  Check,
   ChevronLeft,
   ChevronRight,
+  Languages,
+  LockKeyhole,
   Maximize,
   Pause,
   Play,
+  Plus,
+  ShieldAlert,
   Star,
   Volume2,
   VolumeX,
 } from "lucide-react";
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type CSSProperties,
+  type FormEvent,
+  type ReactNode,
+} from "react";
 import { useQuery, useQueryClient, useMutation } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import {
+  formatTime,
   ProviderError,
+  programProgress,
   type Content,
   type Provider,
   type Stream,
@@ -23,10 +38,14 @@ import { playbackKey } from "../../../packages/platform-core";
 import {
   Action,
   Artwork,
+  ChannelLogo,
+  cx,
   FocusInput,
-  FocusSelect,
   focusElement,
+  ProgressBar,
+  Spinner,
   Status,
+  useMinuteClock,
 } from "./components";
 import {
   androidPlayer,
@@ -35,13 +54,14 @@ import {
   isFireTvNative,
   type PinMemory,
 } from "./native";
-import { Catalogue, channelsKey, favoritesKey } from "./screens";
+import { Catalogue, channelsKey, favoritesKey, MetaPills } from "./screens";
 import { livePlayback, useApp, type Playback } from "./state";
 import {
   chooseTrack,
   emptyTracks,
   nativeAudioTracks,
   readTracks,
+  type TrackChoice,
 } from "./media-tracks";
 import styles from "./tv.module.css";
 
@@ -82,9 +102,18 @@ export function Details({
       ),
     onSuccess: (ids) => queryClient.setQueryData(["favorites", "movie"], ids),
   });
+  const hasBackdrop = Boolean(item.backdrop) || item.fixtureArt !== undefined;
+  const childrenTitle =
+    item.kind === "series"
+      ? "seasons"
+      : item.kind === "season"
+        ? "episodes"
+        : "inCollection";
   return (
     <main className={styles.detail}>
-      <div className={styles.detailBackdrop}>
+      <div
+        className={cx(styles.detailBackdrop, !hasBackdrop && styles.detailBlur)}
+      >
         <Artwork item={{ ...item, image: item.backdrop ?? item.image }} eager />
       </div>
       <Action
@@ -96,62 +125,70 @@ export function Details({
         <ArrowLeft size={20} />
         {t("back")}
       </Action>
-      <div className={styles.detailCopy}>
-        <h1>{item.title}</h1>
-        <p className={styles.muted}>
-          {[
-            item.year,
-            item.genre,
-            item.runtimeSeconds &&
-              t("runtime", { minutes: Math.round(item.runtimeSeconds / 60) }),
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-        </p>
-        <p>{item.description ?? t("noDescription")}</p>
-        <div className={styles.actions}>
-          {playable && (
-            <Action
-              focusId="detail-watch"
-              tone="primary"
-              onClick={() =>
-                useApp.getState().open(
-                  {
-                    kind: "play",
-                    playback: {
-                      content: item,
-                      request: { kind: "vod", id: item.id },
-                      resume,
+      <div className={styles.detailBody}>
+        <div className={styles.detailCopy}>
+          <p className={styles.eyebrow}>{t(`kind_${item.kind}`)}</p>
+          <h1>{item.title}</h1>
+          <MetaPills item={item} />
+          {resume !== undefined && item.runtimeSeconds ? (
+            <ProgressBar value={resume / item.runtimeSeconds} />
+          ) : null}
+          <p>{item.description ?? t("noDescription")}</p>
+          <div className={styles.actions}>
+            {playable && (
+              <Action
+                focusId="detail-watch"
+                tone="primary"
+                onClick={() =>
+                  useApp.getState().open(
+                    {
+                      kind: "play",
+                      playback: {
+                        content: item,
+                        request: { kind: "vod", id: item.id },
+                        resume,
+                      },
                     },
-                  },
-                  "detail-watch",
-                )
-              }
-            >
-              <Play size={19} fill="currentColor" />
-              {t(resume ? "resume" : "watch")}
-            </Action>
-          )}
-          <Action
-            focusId="detail-save"
-            onClick={() => useApp.getState().toggleWatchlist(item)}
-          >
-            {t(saved ? "remove" : "add")}
-          </Action>
-          {item.kind === "movie" && favorite.isSuccess && (
+                    "detail-watch",
+                  )
+                }
+              >
+                <Play size={19} fill="currentColor" />
+                {t(resume ? "resume" : "watch")}
+              </Action>
+            )}
             <Action
-              focusId="detail-favorite"
-              disabled={update.isPending}
-              onClick={() => update.mutate()}
+              focusId="detail-save"
+              onClick={() => useApp.getState().toggleWatchlist(item)}
             >
-              <Star size={18} fill={isFavorite ? "currentColor" : "none"} />
-              {t(isFavorite ? "removeFavorite" : "addFavorite")}
+              {saved ? <Check size={18} /> : <Plus size={18} />}
+              {t(saved ? "remove" : "add")}
             </Action>
-          )}
+            {item.kind === "movie" && favorite.isSuccess && (
+              <Action
+                focusId="detail-favorite"
+                disabled={update.isPending}
+                onClick={() => update.mutate()}
+              >
+                <Star size={18} fill={isFavorite ? "currentColor" : "none"} />
+                {t(isFavorite ? "removeFavorite" : "addFavorite")}
+              </Action>
+            )}
+          </div>
+          {update.error && <Status error={update.error} />}
         </div>
-        {update.error && <Status error={update.error} />}
+        {!hasBackdrop && item.image && (
+          <div className={styles.detailPoster}>
+            <Artwork item={item} eager label={item.title} />
+          </div>
+        )}
       </div>
-      {nested && <Catalogue provider={provider} parentId={item.id} />}
+      {nested && (
+        <section className={styles.detailChildren}>
+          <h2>{t(childrenTitle)}</h2>
+          <Catalogue provider={provider} parentId={item.id} />
+        </section>
+      )}
     </main>
   );
 }
@@ -167,10 +204,12 @@ function Video({
   stream,
   playback,
   retry,
+  onPlaying,
 }: {
   stream: Stream;
   playback: Playback;
   retry: (position?: number) => void;
+  onPlaying: (playing: boolean) => void;
 }) {
   const { t } = useTranslation();
   const ref = useRef<HTMLVideoElement>(null);
@@ -306,9 +345,18 @@ function Video({
         muted={muted}
         playsInline
         preload="metadata"
-        onPlay={() => setPaused(false)}
-        onPause={() => setPaused(true)}
-        onError={() => setFailed(true)}
+        onPlay={() => {
+          setPaused(false);
+          onPlaying(true);
+        }}
+        onPause={() => {
+          setPaused(true);
+          onPlaying(false);
+        }}
+        onError={() => {
+          setFailed(true);
+          onPlaying(false);
+        }}
         onWaiting={() => setBuffering(true)}
         onPlaying={() => setBuffering(false)}
         onCanPlay={() => setBuffering(false)}
@@ -324,26 +372,12 @@ function Video({
       )}
       {buffering && !failed && (
         <div className={styles.buffering} role="status">
-          {t("buffering")}
+          <Spinner label={t("buffering")} />
         </div>
       )}
       <div className={styles.playerControls}>
-        <Action
-          focusId="video-toggle"
-          aria-label={t(paused ? "play" : "pause")}
-          onClick={toggle}
-        >
-          {paused ? <Play size={20} /> : <Pause size={20} />}
-        </Action>
-        <Action
-          focusId="video-volume"
-          aria-label={t(muted ? "unmute" : "mute")}
-          onClick={() => setMuted((value) => !value)}
-        >
-          {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
-        </Action>
         {duration > 0 && playback.request.kind !== "live" && (
-          <>
+          <div className={styles.playerBar}>
             <span className={styles.playerTime}>
               {formatPlaybackTime(time)}
             </span>
@@ -356,86 +390,128 @@ function Video({
               max={duration}
               value={Math.min(time, duration)}
               step="0.25"
+              style={
+                {
+                  "--fill": `${(Math.min(time, duration) / duration) * 100}%`,
+                } as CSSProperties
+              }
               onChange={(event) => {
                 if (ref.current)
                   ref.current.currentTime = Number(event.target.value);
               }}
             />
             <span className={styles.playerTime}>
-              {formatPlaybackTime(duration)}
+              -{formatPlaybackTime(Math.max(0, duration - time))}
             </span>
-          </>
+          </div>
         )}
-        {tracks.audio.length > 1 && (
-          <FocusSelect
-            focusId="video-audio"
-            aria-label={t("audioTrack")}
-            className={styles.playerTrack}
-            value={tracks.audioId < 0 ? "" : tracks.audioId}
-            onChange={(event) => {
-              if (!ref.current) return;
-              chooseTrack(
-                ref.current,
-                "audio",
-                Number(event.target.value),
-                hlsRef.current,
-              );
-              setTracks(readTracks(ref.current, hlsRef.current));
-            }}
-          >
-            {tracks.audioId < 0 && (
-              <option value="" disabled>
-                {t("audioTrack")}
-              </option>
-            )}
-            {tracks.audio.map((track) => (
-              <option key={track.id} value={track.id}>
-                {track.label}
-              </option>
-            ))}
-          </FocusSelect>
-        )}
-        {tracks.captions.length > 0 && (
-          <FocusSelect
-            focusId="video-captions"
-            aria-label={t("captions")}
-            className={styles.playerTrack}
-            value={tracks.captionId}
-            onChange={(event) => {
-              if (!ref.current) return;
-              chooseTrack(
-                ref.current,
-                "captions",
-                Number(event.target.value),
-                hlsRef.current,
-              );
-              setTracks(readTracks(ref.current, hlsRef.current));
-            }}
-          >
-            <option value="-1">{t("captionsOff")}</option>
-            {tracks.captions.map((track) => (
-              <option key={track.id} value={track.id}>
-                {track.label}
-              </option>
-            ))}
-          </FocusSelect>
-        )}
-        {document.fullscreenEnabled && (
+        <div className={styles.playerButtons}>
           <Action
-            focusId="video-fullscreen"
-            aria-label={t("fullscreen")}
-            onClick={() => {
-              const parent = ref.current?.parentElement;
-              if (document.fullscreenElement)
-                void document.exitFullscreen().catch(() => undefined);
-              else void parent?.requestFullscreen().catch(() => undefined);
-            }}
+            round
+            tone="primary"
+            focusId="video-toggle"
+            aria-label={t(paused ? "play" : "pause")}
+            onClick={toggle}
           >
-            <Maximize size={20} />
+            {paused ? (
+              <Play size={20} fill="currentColor" />
+            ) : (
+              <Pause size={20} fill="currentColor" />
+            )}
           </Action>
-        )}
+          <Action
+            round
+            focusId="video-volume"
+            aria-label={t(muted ? "unmute" : "mute")}
+            onClick={() => setMuted((value) => !value)}
+          >
+            {muted ? <VolumeX size={20} /> : <Volume2 size={20} />}
+          </Action>
+          <span className={styles.playerSpacer} />
+          {tracks.audio.length > 1 && (
+            <TrackButton
+              focusId="video-audio"
+              label={t("audioTrack")}
+              icon={<Languages size={18} />}
+              choices={tracks.audio}
+              value={tracks.audioId}
+              onChoose={(id) => {
+                if (!ref.current) return;
+                chooseTrack(ref.current, "audio", id, hlsRef.current);
+                setTracks(readTracks(ref.current, hlsRef.current));
+              }}
+            />
+          )}
+          {tracks.captions.length > 0 && (
+            <TrackButton
+              focusId="video-captions"
+              label={t("captions")}
+              icon={<Captions size={18} />}
+              choices={[
+                { id: -1, label: t("captionsOff") },
+                ...tracks.captions,
+              ]}
+              value={tracks.captionId}
+              onChoose={(id) => {
+                if (!ref.current) return;
+                chooseTrack(ref.current, "captions", id, hlsRef.current);
+                setTracks(readTracks(ref.current, hlsRef.current));
+              }}
+            />
+          )}
+          {document.fullscreenEnabled && (
+            <Action
+              round
+              focusId="video-fullscreen"
+              aria-label={t("fullscreen")}
+              onClick={() => {
+                const parent = ref.current?.parentElement;
+                if (document.fullscreenElement)
+                  void document.exitFullscreen().catch(() => undefined);
+                else void parent?.requestFullscreen().catch(() => undefined);
+              }}
+            >
+              <Maximize size={20} />
+            </Action>
+          )}
+        </div>
       </div>
     </>
+  );
+}
+
+/** Cycles through the available tracks; one OK press selects the next one. */
+function TrackButton({
+  focusId,
+  label,
+  icon,
+  choices,
+  value,
+  onChoose,
+}: {
+  focusId: string;
+  label: string;
+  icon: ReactNode;
+  choices: TrackChoice[];
+  value: number;
+  onChoose: (id: number) => void;
+}) {
+  const index = choices.findIndex((choice) => choice.id === value);
+  const current = choices[index];
+  return (
+    <Action
+      focusId={focusId}
+      className={styles.trackButton}
+      aria-label={`${label}: ${current?.label ?? "—"}`}
+      title={label}
+      onClick={() => {
+        const next = choices[(index + 1) % choices.length];
+        if (next) onChoose(next.id);
+      }}
+    >
+      {icon}
+      <span>{current?.label ?? label}</span>
+    </Action>
   );
 }
 
@@ -671,12 +747,62 @@ export function PlayerScreen({
     const next = channels[(index + offset + channels.length) % channels.length];
     if (next) changePlayback(livePlayback(next));
   };
+  const channel =
+    current.request.kind === "vod"
+      ? undefined
+      : allChannels.data?.channels.find(
+          (item) => item.id === current.request.id,
+        );
   const archiveChannel =
-    current.request.kind === "archive"
-      ? allChannels.data?.channels.find(
-          (channel) => channel.id === current.request.id,
-        )
-      : undefined;
+    current.request.kind === "archive" ? channel : undefined;
+  const liveProgram =
+    current.request.kind === "live" ? channel?.current : undefined;
+  const now = useMinuteClock();
+  const { i18n } = useTranslation();
+
+  const [playing, setPlaying] = useState(false);
+  const [osdHidden, setOsdHidden] = useState(false);
+  const canHide =
+    playing &&
+    Boolean(result.stream) &&
+    !needsLegacyApproval &&
+    !isAndroidNative;
+  useEffect(() => {
+    let hidden = false;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const show = (value: boolean) => {
+      hidden = !value;
+      setOsdHidden(!value);
+    };
+    show(true);
+    if (!canHide) return;
+    const schedule = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => show(false), 4000);
+    };
+    const wake = () => {
+      if (hidden) show(true);
+      schedule();
+    };
+    const onKey = (event: KeyboardEvent) => {
+      const swallow = hidden && revealKeys.includes(event.key);
+      wake();
+      if (swallow) {
+        event.preventDefault();
+        event.stopImmediatePropagation();
+      }
+    };
+    schedule();
+    window.addEventListener("keydown", onKey, true);
+    window.addEventListener("mousemove", wake);
+    window.addEventListener("pointerdown", wake);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener("keydown", onKey, true);
+      window.removeEventListener("mousemove", wake);
+      window.removeEventListener("pointerdown", wake);
+    };
+  }, [canHide]);
 
   const parental =
     result.error instanceof ProviderError && result.error.code === "parental";
@@ -716,7 +842,11 @@ export function PlayerScreen({
     focusElement("player-back");
   };
   return (
-    <main className={styles.player} aria-label={t("player")}>
+    <main
+      className={styles.player}
+      aria-label={t("player")}
+      data-osd={osdHidden ? "hidden" : undefined}
+    >
       {result.stream &&
         !checkingLegacyApproval &&
         !needsLegacyApproval &&
@@ -735,12 +865,15 @@ export function PlayerScreen({
             stream={result.stream}
             playback={current}
             retry={retryPlayback}
+            onPlaying={setPlaying}
           />
         ))}
       <header className={styles.playerHead}>
         <Action
+          round
           focusId="player-back"
-          tone="plain"
+          aria-label={t("back")}
+          title={t("back")}
           onClick={() => {
             if (document.fullscreenElement)
               void document.exitFullscreen().catch(() => undefined);
@@ -748,9 +881,25 @@ export function PlayerScreen({
           }}
         >
           <ArrowLeft size={20} />
-          {t("back")}
         </Action>
-        <h1>{current.content.title}</h1>
+        {channel && <ChannelLogo channel={channel} />}
+        <div className={styles.playerTitle}>
+          <h1>{current.content.title}</h1>
+          {liveProgram ? (
+            <p className={styles.playerSub}>
+              <span>{formatTime(liveProgram.start, i18n.language)}</span>
+              <ProgressBar value={programProgress(liveProgram, now)} />
+              <span>
+                {formatTime(liveProgram.end, i18n.language)} ·{" "}
+                {liveProgram.title}
+              </span>
+            </p>
+          ) : archiveChannel ? (
+            <p className={styles.playerSub}>
+              {archiveChannel.title} · {t("fromArchive")}
+            </p>
+          ) : null}
+        </div>
         {archiveChannel && (
           <Action
             focusId="player-return-live"
@@ -759,30 +908,37 @@ export function PlayerScreen({
               focusElement("player-back");
             }}
           >
+            <span className={styles.liveDot} />
             {t("watchLive")}
           </Action>
         )}
         {current.request.kind === "live" && (
           <div className={styles.actions}>
             <Action
+              round
               focusId="player-favorite"
               aria-label={t(isFavorite ? "removeFavorite" : "addFavorite")}
+              title={t(isFavorite ? "removeFavorite" : "addFavorite")}
               disabled={!favorite.isSuccess || changeFavorite.isPending}
               onClick={() => changeFavorite.mutate()}
             >
               <Star size={19} fill={isFavorite ? "currentColor" : "none"} />
             </Action>
             <Action
+              round
               focusId="player-previous"
               aria-label={t("previous")}
+              title={t("previousChannel")}
               disabled={(allChannels.data?.channels.length ?? 0) < 2}
               onClick={() => switchChannel(-1)}
             >
               <ChevronLeft size={21} />
             </Action>
             <Action
+              round
               focusId="player-next"
               aria-label={t("next")}
+              title={t("nextChannel")}
               disabled={(allChannels.data?.channels.length ?? 0) < 2}
               onClick={() => switchChannel(1)}
             >
@@ -798,15 +954,19 @@ export function PlayerScreen({
       )}
       {checkingLegacyApproval && (
         <div className={styles.playerStatus}>
-          <Status loading />
+          <Spinner />
         </div>
       )}
       {needsLegacyApproval && (
         <div className={styles.playerStatus}>
-          <div className={styles.pinPanel}>
+          <div className={styles.modal}>
+            <span className={styles.modalIcon}>
+              <ShieldAlert size={22} />
+            </span>
             <p>{t("fireTvLegacyVodNotice")}</p>
             <Action
               focusId="legacy-vod-accept"
+              tone="primary"
               aria-disabled={saveApproval.isPending}
               onClick={() => {
                 if (!saveApproval.isPending) saveApproval.mutate(true);
@@ -826,8 +986,11 @@ export function PlayerScreen({
       {!result.stream && (
         <div className={styles.playerStatus}>
           {parental ? (
-            <form onSubmit={submitPin} className={styles.pinPanel}>
-              <label className={styles.field}>
+            <form onSubmit={submitPin} className={styles.modal}>
+              <span className={styles.modalIcon}>
+                <LockKeyhole size={22} />
+              </span>
+              <label className={cx(styles.field, styles.pinField)}>
                 {t("parental")}
                 <FocusInput
                   focusId="pin-input"
@@ -840,7 +1003,7 @@ export function PlayerScreen({
                   maxLength={32}
                 />
               </label>
-              {submitted && <p role="alert">{t("error_parental")}</p>}
+              {submitted && <Status error text={t("error_parental")} />}
               <Action
                 focusId="pin-submit"
                 type="submit"
@@ -851,10 +1014,17 @@ export function PlayerScreen({
               </Action>
             </form>
           ) : confirmation && provider.confirm ? (
-            <div className={styles.pinPanel}>
+            <div className={styles.modal}>
+              <span className={styles.modalIcon}>
+                <ShieldAlert size={22} />
+              </span>
               <p>{t("confirmProvider")}</p>
               <div className={styles.actions}>
-                <Action focusId="provider-accept" onClick={() => answer(true)}>
+                <Action
+                  focusId="provider-accept"
+                  tone="primary"
+                  onClick={() => answer(true)}
+                >
                   {t("accept")}
                 </Action>
                 <Action
@@ -865,15 +1035,15 @@ export function PlayerScreen({
                 </Action>
               </div>
             </div>
+          ) : result.error ? (
+            <Status error={result.error} retry={retryPlayback} />
           ) : (
-            <Status
-              error={result.error}
-              loading={!result.error}
-              retry={result.error ? retryPlayback : undefined}
-            />
+            <Spinner label={t("loading")} />
           )}
         </div>
       )}
     </main>
   );
 }
+
+const revealKeys = ["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Enter"];
