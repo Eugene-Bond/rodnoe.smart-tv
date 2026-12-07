@@ -1,0 +1,196 @@
+name: Release packages
+
+on:
+  push:
+    tags:
+      - "v[0-9]*"
+      - "[0-9]*"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.tag.outputs.version }}
+      version_code: ${{ steps.tag.outputs.version_code }}
+      commit: ${{ steps.tag.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Validate release tag
+        id: tag
+        run: |
+          node scripts/release-version.mjs "$GITHUB_REF_NAME" >> "$GITHUB_OUTPUT"
+          printf 'commit=%s\n' "$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
+  android:
+    needs: version
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+          cache: gradle
+      - run: pnpm install --frozen-lockfile
+      - name: Build Android TV and Fire TV subscriber assets
+        run: |
+          pnpm build:android:assets
+          pnpm build:firetv:assets
+          rm -f dist/android-web/demo.mp4 dist/android-web/demo.webm \
+                dist/firetv-web/demo.mp4 dist/firetv-web/demo.webm
+      - name: Ensure Android SDK packages are installed
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ] ||
+             [ ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+              'platforms;android-36' 'build-tools;35.0.0'
+          fi
+      - name: Build signed Android TV and Fire TV packages
+        working-directory: apps/android-tv
+        shell: bash
+        env:
+          RODNOE_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          RODNOE_RELEASE_CODE: ${{ needs.version.outputs.version_code }}
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_RELEASE_KEYSTORE_BASE64 }}
+          RODNOE_RELEASE_STORE_PASSWORD: ${{ secrets.ANDROID_RELEASE_STORE_PASSWORD }}
+          RODNOE_RELEASE_KEY_ALIAS: ${{ secrets.ANDROID_RELEASE_KEY_ALIAS }}
+          RODNOE_RELEASE_KEY_PASSWORD: ${{ secrets.ANDROID_RELEASE_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          for name in KEYSTORE_BASE64 RODNOE_RELEASE_STORE_PASSWORD RODNOE_RELEASE_KEY_ALIAS RODNOE_RELEASE_KEY_PASSWORD; do
+            if [[ -z "${!name:-}" ]]; then
+              echo "Missing Android release signing secrets. See the release setup in README.md." >&2
+              exit 1
+            fi
+          done
+          keystore="$(mktemp "$RUNNER_TEMP/rodnoe-release.XXXXXX")"
+          trap 'rm -f -- "$keystore"' EXIT
+          printf '%s' "$KEYSTORE_BASE64" | base64 --decode > "$keystore"
+          unset KEYSTORE_BASE64
+          export RODNOE_RELEASE_KEYSTORE="$keystore"
+          ./gradlew --no-daemon :app:assembleRelease :app:bundleRelease :app:assembleFireTvRelease
+          android_apk=app/build/outputs/apk/release/app-release.apk
+          android_aab=app/build/outputs/bundle/release/app-release.aab
+          firetv_apk=app/build/outputs/apk/fireTvRelease/app-fireTvRelease.apk
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$android_apk"
+          "$ANDROID_HOME/build-tools/35.0.0/apksigner" verify "$firetv_apk"
+          jarsigner -J-Duser.language=en -verify "$android_aab" | grep -Fx 'jar verified.'
+          mkdir -p "$GITHUB_WORKSPACE/out"
+          cp "$android_apk" "$GITHUB_WORKSPACE/out/rodnoe-tv-android-tv-$RODNOE_RELEASE_VERSION.apk"
+          cp "$android_aab" "$GITHUB_WORKSPACE/out/rodnoe-tv-android-tv-$RODNOE_RELEASE_VERSION.aab"
+          cp "$firetv_apk" "$GITHUB_WORKSPACE/out/rodnoe-tv-fire-tv-$RODNOE_RELEASE_VERSION.apk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-android
+          path: out/
+          if-no-files-found: error
+
+  web:
+    needs: version
+    runs-on: ubuntu-latest
+    env:
+      RODNOE_RELEASE_VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ needs.version.outputs.commit }}
+          persist-credentials: false
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      - run: pnpm test
+      - run: pnpm build:web
+      - run: pnpm build:webos:assets
+      - name: Package browser and webOS builds
+        run: |
+          mkdir -p out
+          rm -f dist/web/demo.mp4 dist/web/demo.webm dist/webos/demo.mp4 dist/webos/demo.webm
+          (cd dist/web && zip -qr "../../out/rodnoe-tv-web-$RODNOE_RELEASE_VERSION.zip" .)
+          pnpm --package=@webos-tools/cli@3.2.6 dlx ares-package --no-minify --outdir out dist/webos
+          test -s "out/tv.rodnoe.client_${RODNOE_RELEASE_VERSION}_all.ipk"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-web
+          path: out/
+          if-no-files-found: error
+
+  publish:
+    needs: [version, android, web]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: release-*
+          merge-multiple: true
+          path: out
+      - name: Publish packages on the tagged GitHub Release
+        working-directory: out
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_VERSION: ${{ needs.version.outputs.version }}
+          RELEASE_COMMIT: ${{ needs.version.outputs.commit }}
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          actual_commit="$(gh api "repos/$GITHUB_REPOSITORY/commits/$tag" --jq .sha)"
+          if [[ "$actual_commit" != "$RELEASE_COMMIT" ]]; then
+            echo "The release tag moved during the build." >&2
+            exit 1
+          fi
+          files=(
+            "rodnoe-tv-android-tv-$RELEASE_VERSION.apk"
+            "rodnoe-tv-android-tv-$RELEASE_VERSION.aab"
+            "rodnoe-tv-fire-tv-$RELEASE_VERSION.apk"
+            "rodnoe-tv-web-$RELEASE_VERSION.zip"
+            "tv.rodnoe.client_${RELEASE_VERSION}_all.ipk"
+          )
+          sha256sum "${files[@]}" > SHA256SUMS.txt
+          files+=(SHA256SUMS.txt)
+          if release_id="$(gh release view "$tag" --repo "$GITHUB_REPOSITORY" --json databaseId --jq .databaseId)"; then
+            assets="$(gh api "repos/$GITHUB_REPOSITORY/releases/$release_id" --jq '.assets[] | [.name, .digest] | @tsv')"
+            missing=()
+            for file in "${files[@]}"; do
+              if asset="$(awk -F '\t' -v file="$file" '$1 == file { print $2; found=1 } END { if (!found) exit 1 }' <<< "$assets")"; then
+                digest="$(sha256sum "$file" | cut -d' ' -f1)"
+                if [[ "$asset" != "sha256:$digest" ]]; then
+                  echo "Release asset $file already exists with different contents. Use a new version tag." >&2
+                  exit 1
+                fi
+              else
+                missing+=("$file")
+              fi
+            done
+            if ((${#missing[@]})); then
+              gh release upload "$tag" "${missing[@]}" --repo "$GITHUB_REPOSITORY"
+            fi
+          else
+            gh release create "$tag" "${files[@]}" --repo "$GITHUB_REPOSITORY" \
+              --verify-tag --title "Rodnoe TV $RELEASE_VERSION" --generate-notes
+          fi

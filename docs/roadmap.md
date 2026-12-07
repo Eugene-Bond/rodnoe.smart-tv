@@ -8,3 +8,4 @@
 6. Repeat the Fire TV inactivity check during VOD and verify the screen saver timer after pausing and closing playback.
 7. Verify channel logos in Glass and Bold on Fire TV and in each skin on webOS. Verify poster-only titles, remote-only flow through the expanding rail, the player's auto-hiding controls, and Glass skin performance on the oldest supported webOS TV and a Fire TV Stick.
 8. Verify Search year entry and result pagination on Fire TV and webOS. Verify the revised focus styling and Back navigation on webOS.
+9. Run the first tagged release after configuring production signing. Verify installation of the signed Fire TV APK and webOS IPK on physical devices.

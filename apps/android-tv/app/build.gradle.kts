@@ -3,6 +3,21 @@ plugins {
     id("org.jetbrains.kotlin.android")
 }
 
+val releaseVersion = providers.environmentVariable("RODNOE_RELEASE_VERSION").orNull
+val releaseCode = providers.environmentVariable("RODNOE_RELEASE_CODE").orNull?.toInt()
+val releaseKeystore = providers.environmentVariable("RODNOE_RELEASE_KEYSTORE").orNull
+val fireTvBuildTypes = listOf("fireTvTest", "fireTvRelease")
+
+if (releaseVersion != null || releaseCode != null) {
+    require(releaseVersion != null && releaseCode != null && releaseKeystore != null) {
+        "A versioned release requires RODNOE_RELEASE_VERSION, RODNOE_RELEASE_CODE and a release signing keystore."
+    }
+}
+
+fun signingValue(name: String): String =
+    providers.environmentVariable(name).orNull?.takeIf { it.isNotBlank() }
+        ?: error("Missing Android release signing value: $name")
+
 android {
     namespace = "tv.rodnoe.client"
     compileSdk = 36
@@ -11,20 +26,39 @@ android {
         applicationId = "tv.rodnoe.client"
         minSdk = 26
         targetSdk = 36
-        versionCode = 1
-        versionName = "0.1.0"
-        buildConfigField("boolean", "FIRE_TV_VOD_TEST", "false")
+        versionCode = releaseCode ?: 1
+        versionName = releaseVersion ?: "0.1.0"
+        buildConfigField("boolean", "FIRE_TV", "false")
     }
 
     buildFeatures { buildConfig = true }
+    val productionSigning = releaseKeystore?.let { keystore ->
+        signingConfigs.create("production") {
+            storeFile = file(keystore)
+            storePassword = signingValue("RODNOE_RELEASE_STORE_PASSWORD")
+            keyAlias = signingValue("RODNOE_RELEASE_KEY_ALIAS")
+            keyPassword = signingValue("RODNOE_RELEASE_KEY_PASSWORD")
+        }
+    }
     buildTypes {
+        getByName("release") {
+            signingConfig = productionSigning
+        }
         create("fireTvTest") {
             initWith(getByName("debug"))
             applicationIdSuffix = ".firetvtest"
             versionNameSuffix = "-firetv-test.9"
             signingConfig = signingConfigs.getByName("debug")
             matchingFallbacks += "debug"
-            buildConfigField("boolean", "FIRE_TV_VOD_TEST", "true")
+            manifestPlaceholders["fireTvAppName"] = "Rodnoe TV VOD Test"
+            buildConfigField("boolean", "FIRE_TV", "true")
+        }
+        create("fireTvRelease") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".firetv"
+            matchingFallbacks += "release"
+            manifestPlaceholders["fireTvAppName"] = "Rodnoe TV"
+            buildConfigField("boolean", "FIRE_TV", "true")
         }
     }
 
@@ -35,20 +69,28 @@ android {
     kotlin { jvmToolchain(17) }
     sourceSets.getByName("debug").assets.srcDir("../../../dist/android-web")
     sourceSets.getByName("release").assets.srcDir("../../../dist/android-web")
-    sourceSets.getByName("fireTvTest").assets.srcDir("../../../dist/firetv-web")
+    fireTvBuildTypes.forEach { variant ->
+        sourceSets.getByName(variant) {
+            manifest.srcFile("src/fireTvShared/AndroidManifest.xml")
+            res.srcDir("src/fireTvShared/res")
+            assets.srcDir("../../../dist/firetv-web")
+        }
+    }
 }
 
 androidComponents {
-    beforeVariants(selector().withBuildType("fireTvTest")) { variant ->
-        // The first-generation Fire TV Stick 4K runs Fire OS 6 (API 25).
-        variant.minSdk = 25
+    fireTvBuildTypes.forEach { buildType ->
+        beforeVariants(selector().withBuildType(buildType)) { variant ->
+            // The first-generation Fire TV Stick 4K runs Fire OS 6 (API 25).
+            variant.minSdk = 25
+        }
     }
 }
 
 tasks.configureEach {
     val build = when (name) {
         "preDebugBuild", "preReleaseBuild" -> "android-web" to "build:android:assets"
-        "preFireTvTestBuild" -> "firetv-web" to "build:firetv:assets"
+        "preFireTvTestBuild", "preFireTvReleaseBuild" -> "firetv-web" to "build:firetv:assets"
         else -> return@configureEach
     }
     val webBuild = rootProject.file("../../dist/${build.first}/index.html")

@@ -37,8 +37,8 @@ if (bridge)
   };
 
 export const isAndroidNative = Boolean(bridge);
-export const isFireTvNative =
-  isAndroidNative && import.meta.env.MODE === "firetv-test";
+export const isFireTvBuild = import.meta.env.MODE === "firetv";
+export const isFireTvNative = isAndroidNative && isFireTvBuild;
 
 function send(
   method: string,

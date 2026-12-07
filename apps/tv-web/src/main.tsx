@@ -54,6 +54,8 @@ import {
   androidTransport,
   createPinMemory,
   isAndroidNative,
+  isFireTvBuild,
+  isFireTvNative,
   setNativeBackHandling,
   type PinMemory,
 } from "./native";
@@ -74,7 +76,6 @@ import { useApp, type Ambient, type Section } from "./state";
 import styles from "./tv.module.css";
 
 const mode = import.meta.env.MODE;
-const fireTvVodTest = mode === "firetv-test";
 const demo =
   mode === "development" ||
   mode === "demo" ||
@@ -91,7 +92,7 @@ const provider = demo
         : "normal",
     })
   : createRodnoeProvider(isAndroidNative ? androidTransport : undefined, {
-      fireTvVodTest: fireTvVodTest && isAndroidNative,
+      allowLegacyVod: isFireTvNative,
     });
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } },
@@ -507,7 +508,7 @@ function App() {
     void provider.logout().catch(() => undefined);
     setAccess(undefined);
   };
-  if (fireTvVodTest && !isAndroidNative)
+  if (isFireTvBuild && !isAndroidNative)
     return (
       <main className={styles.detail}>
         <h1>Rodnoe TV</h1>

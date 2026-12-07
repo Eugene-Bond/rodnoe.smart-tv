@@ -251,7 +251,7 @@ function favorites(response: WireObject): string[] {
 
 export function createRodnoeProvider(
   transport: Transport = postTransport(),
-  options: { fireTvVodTest?: boolean } = {},
+  options: { allowLegacyVod?: boolean } = {},
 ): Provider {
   const session = new SessionManager(boundedTransport(transport));
   let loginInFlight: ReturnType<Provider["login"]> | undefined;
@@ -413,7 +413,7 @@ export function createRodnoeProvider(
       if (!url)
         throw new ProviderError(response.url ? "unsupported" : "unavailable");
       if (url.protocol === "http:") {
-        if (!options.fireTvVodTest || request.kind !== "vod")
+        if (!options.allowLegacyVod || request.kind !== "vod")
           throw new ProviderError("insecureStream");
         if (url.origin !== fireTvVodOrigin)
           throw new ProviderError("unapprovedVodServer");

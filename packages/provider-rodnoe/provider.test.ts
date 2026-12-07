@@ -314,7 +314,7 @@ describe("documented Client API", () => {
       return { url };
     };
     const standard = createRodnoeProvider(transport);
-    const fireTv = createRodnoeProvider(transport, { fireTvVodTest: true });
+    const fireTv = createRodnoeProvider(transport, { allowLegacyVod: true });
     await Promise.all([standard.login(credentials), fireTv.login(credentials)]);
     await expect(standard.resolve(vod)).rejects.toMatchObject({
       code: "insecureStream",

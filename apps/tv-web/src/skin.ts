@@ -48,13 +48,7 @@ export function useSkin() {
   return useSyncExternalStore(subscribe, getSkin, getSkin);
 }
 
-const tvModes = [
-  "webos",
-  "webos-demo",
-  "android",
-  "android-demo",
-  "firetv-test",
-];
+const tvModes = ["webos", "webos-demo", "android", "android-demo", "firetv"];
 
 /** TV WebViews scale the whole interface with the viewport (10-foot UI). */
 export function applyViewportScale(mode: string) {

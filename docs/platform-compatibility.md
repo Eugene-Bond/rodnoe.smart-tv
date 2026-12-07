@@ -18,7 +18,7 @@ LG packaged apps cannot use HTTP cookies. Verify the form-encoded session parame
 
 ## Interface skins and 10-foot scaling
 
-The TV client ships three skins, selectable under Settings → Appearance and stored per device: Cinema (default), Glass and Bold. TV builds (`webos*`, `android*`, `firetv-test`) size the interface from the viewport width so layouts keep the same proportions on every screen. The navigation rail expands only for remote or keyboard input.
+The TV client ships three skins, selectable under Settings → Appearance and stored per device: Cinema (default), Glass and Bold. TV builds (`webos*`, `android*`, `firetv`) size the interface from the viewport width so layouts keep the same proportions on every screen. The navigation rail expands only for remote or keyboard input.
 
 | Check                                                      | Mock (browser) | Physical device     |
 | ---------------------------------------------------------- | -------------- | ------------------- |

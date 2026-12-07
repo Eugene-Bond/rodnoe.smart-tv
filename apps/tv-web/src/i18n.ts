@@ -150,7 +150,7 @@ const en = {
   error_insecureStream:
     "Rodnoe.TV supplied an HTTP-only stream for this title. Playback requires an HTTPS stream from the provider.",
   error_unapprovedVodServer:
-    "Rodnoe.TV used a different HTTP video server. This Fire TV test build can only play from the verified server.",
+    "Rodnoe.TV used a different HTTP video server. Fire TV plays HTTP video from the approved Rodnoe.TV server.",
   error_vodProviderRejected:
     "Rodnoe.TV rejected this playback link. Try opening the title again.",
   fireTvWebViewUnavailable:
@@ -352,7 +352,7 @@ const ru: Record<keyof typeof en, string> = {
   error_insecureStream:
     "Родное ТВ предоставило для этого материала поток только по HTTP. Для воспроизведения нужен поток по HTTPS.",
   error_unapprovedVodServer:
-    "Родное ТВ выбрало другой HTTP-сервер. Эта тестовая сборка для Fire TV поддерживает только проверенный сервер.",
+    "Родное ТВ выбрало другой HTTP-сервер. Fire TV воспроизводит видео по HTTP с одобренного сервера Родного ТВ.",
   error_vodProviderRejected:
     "Родное ТВ отклонило ссылку на видео. Попробуйте открыть этот материал ещё раз.",
   fireTvWebViewUnavailable:

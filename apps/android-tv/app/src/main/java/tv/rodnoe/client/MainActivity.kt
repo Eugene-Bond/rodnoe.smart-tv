@@ -120,7 +120,7 @@ class MainActivity : ComponentActivity() {
         .followSslRedirects(false)
         .callTimeout(12, TimeUnit.SECONDS)
         .apply {
-            if (BuildConfig.FIRE_TV_VOD_TEST) dns(object : Dns {
+            if (BuildConfig.FIRE_TV) dns(object : Dns {
                 override fun lookup(hostname: String): List<InetAddress> {
                     val addresses = Dns.SYSTEM.lookup(hostname)
                     // The legacy media endpoint uses an IPv4 address.
@@ -184,7 +184,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         contentLayout = ScreenFrame(this).also { it.setBackgroundColor(Color.BLACK) }
-        if (BuildConfig.FIRE_TV_VOD_TEST) {
+        if (BuildConfig.FIRE_TV) {
             contentLayout.marginPercent = getPreferences(MODE_PRIVATE).getInt(SCREEN_MARGIN, DEFAULT_SCREEN_MARGIN)
                 .takeIf { it in screenMargins } ?: DEFAULT_SCREEN_MARGIN
         }
@@ -269,16 +269,16 @@ class MainActivity : ComponentActivity() {
                 true
             }
             "clearSavedAccess" -> if (id >= 0) accessRequest(id, proxy) { clear(); true }
-            "getHttpVodApproval" -> if (id >= 0 && BuildConfig.FIRE_TV_VOD_TEST) {
+            "getHttpVodApproval" -> if (id >= 0 && BuildConfig.FIRE_TV) {
                 respond(proxy, id, getPreferences(MODE_PRIVATE).getBoolean(HTTP_VOD_APPROVED, false))
             }
-            "setHttpVodApproval" -> if (id >= 0 && BuildConfig.FIRE_TV_VOD_TEST) {
+            "setHttpVodApproval" -> if (id >= 0 && BuildConfig.FIRE_TV) {
                 val approved = fields.opt("approved") as? Boolean
                 if (approved == null) respond(proxy, id, error = "unsupported")
                 else saveHttpVodApproval(id, proxy, approved)
             }
-            "getScreenMargin" -> if (id >= 0 && BuildConfig.FIRE_TV_VOD_TEST) respond(proxy, id, contentLayout.marginPercent)
-            "setScreenMargin" -> if (id >= 0 && BuildConfig.FIRE_TV_VOD_TEST) {
+            "getScreenMargin" -> if (id >= 0 && BuildConfig.FIRE_TV) respond(proxy, id, contentLayout.marginPercent)
+            "setScreenMargin" -> if (id >= 0 && BuildConfig.FIRE_TV) {
                 val value = fields.optInt("margin", -1)
                 if (value in screenMargins) {
                     contentLayout.marginPercent = value
@@ -371,7 +371,7 @@ class MainActivity : ComponentActivity() {
         val uri = if (source == "./demo.webm") Uri.parse("asset:///demo.mp4") else Uri.parse(source)
         val isHttp = uri.scheme == "http"
         if (isHttp) {
-            if (!BuildConfig.FIRE_TV_VOD_TEST || !fields.optBoolean("allowLegacyVod") || fields.optString("kind") != "vod") return false
+            if (!BuildConfig.FIRE_TV || !fields.optBoolean("allowLegacyVod") || fields.optString("kind") != "vod") return false
             if (!getPreferences(MODE_PRIVATE).getBoolean(HTTP_VOD_APPROVED, false)) return false
             val url = source.toHttpUrlOrNull() ?: return false
             if (!isFireTvVodOrigin(url) || url.encodedQuery.isNullOrEmpty()) return false
@@ -386,7 +386,7 @@ class MainActivity : ComponentActivity() {
         if (isHttp) builder.setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(fireTvVodHttp)))
         val exo = builder.build()
         player = exo
-        archivePlayback = BuildConfig.FIRE_TV_VOD_TEST && fields.optString("kind") == "archive"
+        archivePlayback = BuildConfig.FIRE_TV && fields.optString("kind") == "archive"
         playerView.player = if (archivePlayback) archiveControls(exo) else exo
         playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.visibility =
             if (archivePlayback) View.GONE else View.VISIBLE
@@ -477,10 +477,10 @@ class MainActivity : ComponentActivity() {
     private fun sendProgress() {
         player?.let {
             val position = if (archivePlayback) archiveElapsedMs(it) else it.currentPosition
-            if (position != null && (it.duration > 0 || BuildConfig.FIRE_TV_VOD_TEST)) {
+            if (position != null && (it.duration > 0 || BuildConfig.FIRE_TV)) {
                 val report = JSONObject().put("position", position / 1000.0)
                     .put("duration", it.duration.coerceAtLeast(0) / 1000.0)
-                if (BuildConfig.FIRE_TV_VOD_TEST) {
+                if (BuildConfig.FIRE_TV) {
                     val counters = it.videoDecoderCounters
                     counters?.ensureUpdated()
                     report.put("frames", counters?.renderedOutputBufferCount ?: 0)

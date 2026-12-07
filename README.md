@@ -47,6 +47,30 @@ pnpm build:web        # dist/web, subscriber sign-in
 
 Serve the build directory over HTTP on localhost or deploy it to a static HTTPS origin. Real provider checks start with `pnpm dev:provider` or the deployed `dist/web` build. Enter the authorized subscription in the app. The provider must allow the site’s origin for API calls and compatible playback resources. `dist/web` is a static build and can be served under a subpath.
 
+## Versioned releases
+
+The [Release packages workflow](.github/workflows/release.yml) runs when you push a version tag such as `v1.2.3` or create that tag through GitHub. It builds from the tagged commit and attaches these files to the matching GitHub Release.
+
+| Target                   | Release file                                               |
+| ------------------------ | ---------------------------------------------------------- |
+| Android TV and Google TV | Signed APK for sideloading and signed AAB for Play Console |
+| Android-based Fire TV    | Signed APK for sideloading                                 |
+| LG webOS                 | IPK for installation through LG Developer Mode             |
+| Browser                  | ZIP of the subscriber build for static HTTPS hosting       |
+
+The release also includes `SHA256SUMS.txt`. Tags use three numeric components, with an optional `v` prefix. The major component can be 0–2099, and the minor and patch components can be 0–999. Increase the version for each release to keep Android upgrades installable.
+
+Before creating the first tag, add these repository secrets under **Settings → Secrets and variables → Actions**. Keep an encrypted backup of the release keystore and reuse its signing key for future updates.
+
+| Secret                            | Value                                   |
+| --------------------------------- | --------------------------------------- |
+| `ANDROID_RELEASE_KEYSTORE_BASE64` | Base64-encoded Android release keystore |
+| `ANDROID_RELEASE_STORE_PASSWORD`  | Keystore password                       |
+| `ANDROID_RELEASE_KEY_ALIAS`       | Signing key alias                       |
+| `ANDROID_RELEASE_KEY_PASSWORD`    | Signing key password                    |
+
+The release uses the verified app packages after both build jobs succeed. The Fire TV release uses the application ID `tv.rodnoe.client.firetv` and starts with its own sign-in and preferences on first install.
+
 ## Build and install TV packages
 
 **Android TV and Google TV.** Use JDK 17, Gradle 8.13, and Android SDK Platform 36 with Build Tools 35.0.0 or the versions requested by AGP 8.13.2. Build the web assets before building the APK or AAB.
@@ -60,7 +84,13 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 `pnpm build:android:demo` generates fixture assets for the same native app. Rebuild the subscriber assets before creating a release bundle. Configure your own signing credentials for release distribution.
 
-**Fire TV VOD test.** The separate debug-signed APK targets Android-based Fire OS devices at API 25 or later. Each HTTP-only VOD title asks for approval before opening the native player. Provider authentication and PIN validation continue over HTTPS.
+**Fire TV.** Install the signed APK from the GitHub Release on an Android-based Fire OS device at API 25 or later. The app remembers approval for HTTP VOD from the configured provider server. Provider authentication and PIN validation use HTTPS.
+
+```sh
+adb install -r rodnoe-tv-fire-tv-1.2.3.apk
+```
+
+For local development, the Fire TV test APK uses a debug signature and a separate app ID.
 
 ```sh
 pnpm build:firetv:assets
