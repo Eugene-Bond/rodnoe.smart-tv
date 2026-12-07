@@ -16,7 +16,6 @@ import {
   LockKeyhole,
   Play,
   RotateCcw,
-  Search as SearchIcon,
 } from "lucide-react";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,6 +25,7 @@ import {
   formatTime,
   programProgress,
   type Account,
+  type CatalogueQuery,
   type CatalogueSort,
   type Channel,
   type Content,
@@ -43,7 +43,6 @@ import {
   ContentCard,
   cx,
   FocusButton,
-  FocusInput,
   focusElement,
   ProgressBar,
   Row,
@@ -60,7 +59,7 @@ export const channelsKey = ["channels"] as const;
 export const favoritesKey = ["favorites", "channel"] as const;
 const mediaContext = { genre: "Live TV", kind: "other" } as const;
 
-function openChannel(channel: Channel, focus: string) {
+export function openChannel(channel: Channel, focus: string) {
   useApp
     .getState()
     .open({ kind: "play", playback: livePlayback(channel) }, focus);
@@ -995,43 +994,41 @@ export function Catalogue({
   provider,
   kind,
   section,
-  search,
+  filters,
   parentId,
   listedIds,
 }: {
   provider: Provider;
   kind?: ContentKind;
   section?: Section;
-  search?: string;
+  filters?: CatalogueQuery;
   parentId?: string;
   listedIds?: string[];
 }) {
   const { t } = useTranslation();
   const browse =
     section === "movies" || section === "series" || section === "collections";
+  const posters = browse || filters !== undefined;
   const [genreId, setGenreId] = useState("");
   const [sort, setSort] = useState<CatalogueSort>("recent");
   const genres = useQuery({
     queryKey: ["catalogue-genres"],
     enabled: browse,
-    queryFn: ({ signal }) => provider.genres(signal),
+    queryFn: ({ signal }) => provider.catalogueOptions("genre", signal),
     staleTime: 30 * 60_000,
   });
+  const input: CatalogueQuery = {
+    kind,
+    parentId,
+    ids: listedIds,
+    genreIds: genreId ? [genreId] : undefined,
+    sort,
+    ...filters,
+  };
   const query = useInfiniteQuery({
-    queryKey: ["catalogue", kind, parentId, search, listedIds, genreId, sort],
+    queryKey: ["catalogue", input],
     queryFn: ({ signal, pageParam }) =>
-      provider.catalogue(
-        {
-          kind,
-          parentId,
-          search,
-          ids: listedIds,
-          page: pageParam,
-          genreId: genreId || undefined,
-          sort,
-        },
-        signal,
-      ),
+      provider.catalogue({ ...input, page: pageParam }, signal),
     initialPageParam: 1,
     getNextPageParam: (last) => last.nextPage,
     enabled: listedIds === undefined || listedIds.length > 0,
@@ -1126,19 +1123,21 @@ export function Catalogue({
         </div>
       )}
       {query.isLoading ? (
-        <Skeleton grid posters={browse} count={browse ? 12 : 4} />
+        <Skeleton grid posters={posters} count={posters ? 12 : 4} />
       ) : !items.length ? (
         <Status
+          text={filters && !query.error ? t("noSearchResults") : undefined}
+          focusId={filters ? "search-video-retry" : undefined}
           error={query.error}
           retry={query.error ? () => void query.refetch() : undefined}
         />
       ) : (
-        <div className={cx(styles.grid, browse && styles.posterGrid)}>
+        <div className={cx(styles.grid, posters && styles.posterGrid)}>
           {items.map((item) => (
             <ContentCard
               key={item.id}
               item={item}
-              poster={browse}
+              poster={posters}
               id={`${id}-${item.id}`}
               onClick={() => openDetails(item, `${id}-${item.id}`)}
             />
@@ -1156,66 +1155,6 @@ export function Catalogue({
         >
           {t(query.isFetchingNextPage ? "loading" : "moreResults")}
         </Action>
-      )}
-    </div>
-  );
-}
-
-export function Search({ provider }: { provider: Provider }) {
-  const { t } = useTranslation();
-  const [value, setValue] = useState("");
-  const [debounced, setDebounced] = useState("");
-  const channels = useQuery({
-    queryKey: channelsKey,
-    queryFn: ({ signal }) => provider.channels(signal),
-  });
-  useEffect(() => {
-    const timer = setTimeout(() => setDebounced(value.trim()), 300);
-    return () => clearTimeout(timer);
-  }, [value]);
-  const matchingChannels = debounced
-    ? (channels.data?.channels.filter((channel) =>
-        channel.title
-          .toLocaleLowerCase()
-          .includes(debounced.toLocaleLowerCase()),
-      ) ?? [])
-    : [];
-  const searching = Array.from(debounced).length >= 3;
-  return (
-    <div className={styles.page}>
-      <div className={styles.pageHead}>
-        <h1>{t("search")}</h1>
-      </div>
-      <label className={styles.searchField} data-scroll-start>
-        <span className={styles.srOnly}>{t("query")}</span>
-        <SearchIcon size={22} aria-hidden="true" />
-        <FocusInput
-          focusId="search-entry"
-          type="search"
-          placeholder={t("query")}
-          value={value}
-          onChange={(event) => setValue(event.target.value)}
-          maxLength={50}
-        />
-      </label>
-      {!searching && <p className={styles.hint}>{t("queryHint")}</p>}
-      {matchingChannels.length > 0 && (
-        <Row title={t("live")}>
-          {matchingChannels.slice(0, 12).map((channel) => (
-            <ChannelCard
-              channel={channel}
-              key={channel.id}
-              id={`search-${channel.id}`}
-              onClick={() => openChannel(channel, `search-${channel.id}`)}
-            />
-          ))}
-        </Row>
-      )}
-      {searching && (
-        <>
-          <h2 className={styles.sectionTitle}>{t("results")}</h2>
-          <Catalogue provider={provider} search={debounced} />
-        </>
       )}
     </div>
   );

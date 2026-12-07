@@ -1,8 +1,10 @@
 import {
   HOUR,
   ProviderError,
+  type CatalogueFacet,
   type Channel,
   type Content,
+  type FilterOption,
   type Program,
   type Provider,
 } from "../provider-core";
@@ -169,6 +171,41 @@ const children: Record<string, string[]> = {
   rails: ["rails-1"],
   collection: ["summit", "markets", "ocean"],
 };
+const catalogueOptions: Record<
+  Exclude<CatalogueFacet, "genre">,
+  FilterOption[]
+> = {
+  type: [
+    { id: "movie", title: "Movie", contentKind: "movie" },
+    { id: "series", title: "TV series", contentKind: "series" },
+    { id: "season", title: "Season", contentKind: "season" },
+    { id: "episode", title: "Episode", contentKind: "episode" },
+    { id: "collection", title: "Collection", contentKind: "collection" },
+    { id: "image", title: "Image", contentKind: "image" },
+  ],
+  language: [
+    { id: "en", title: "en" },
+    { id: "ru", title: "ru" },
+  ],
+  country: [
+    { id: "ie", title: "Ireland" },
+    { id: "ca", title: "Canada" },
+  ],
+  quality: [
+    { id: "1080", title: "1080p" },
+    { id: "720", title: "720p" },
+  ],
+};
+const channelOptions = {
+  language: [
+    { id: "eng", title: "eng" },
+    { id: "rus", title: "rus" },
+  ],
+  quality: [
+    { id: "hq", title: "High" },
+    { id: "mq", title: "Standard" },
+  ],
+};
 
 export type FixtureScenario =
   "normal" | "empty" | "network" | "expired" | "large";
@@ -247,7 +284,7 @@ export function createMockProvider(
     async logout() {
       session = false;
     },
-    async channels(signal) {
+    async channels(signal, filters) {
       check(signal);
       if (scenario === "empty") return catalogue();
       const now = clock();
@@ -256,10 +293,18 @@ export function createMockProvider(
           { id: "documentary", title: "Documentary" },
           { id: "entertainment", title: "Entertainment" },
         ],
-        channels: channels.map((channel) => {
-          const [current, next] = schedule(channel, now, now + 2 * HOUR);
-          return { ...channel, current, next };
-        }),
+        channels: channels
+          .filter(
+            (channel) =>
+              (!filters?.languageId ||
+                filters.languageId === (channel.number % 2 ? "eng" : "rus")) &&
+              (!filters?.qualityId ||
+                filters.qualityId === (channel.archive ? "hq" : "mq")),
+          )
+          .map((channel) => {
+            const [current, next] = schedule(channel, now, now + 2 * HOUR);
+            return { ...channel, current, next };
+          }),
       };
     },
     async guide(input, signal) {
@@ -270,9 +315,14 @@ export function createMockProvider(
             .filter((channel) => input.channelIds.includes(channel.id))
             .flatMap((channel) => schedule(channel, input.start, input.end));
     },
-    async genres(signal) {
+    async channelOptions(facet, signal) {
+      check(signal);
+      return scenario === "empty" ? [] : channelOptions[facet];
+    },
+    async catalogueOptions(facet, signal) {
       check(signal);
       if (scenario === "empty") return [];
+      if (facet !== "genre") return catalogueOptions[facet];
       return [
         ...new Set(
           titles
@@ -286,18 +336,40 @@ export function createMockProvider(
       if (scenario === "empty") return { items: [] };
       const subset = input.parentId
         ? (children[input.parentId] ?? [])
-        : input.ids;
+        : undefined;
       const search = input.search?.toLocaleLowerCase();
+      const kind = input.typeId ?? input.kind;
       const items = titles.filter(
         (item) =>
-          (!input.kind || item.kind === input.kind) &&
-          (!input.genreId || item.genre === input.genreId) &&
+          (!kind || item.kind === kind) &&
+          (!input.genreIds?.length ||
+            input.genreIds.every(
+              (genre) =>
+                item.genre === genre ||
+                (item.id === "summit" && genre === "Adventure"),
+            )) &&
           (!subset || subset.includes(item.id)) &&
-          (subset || !["season", "episode"].includes(item.kind)) &&
+          (!input.ids || input.ids.includes(item.id)) &&
+          (subset ||
+            input.ids ||
+            kind ||
+            !["season", "episode"].includes(item.kind)) &&
+          (!input.languageId ||
+            input.languageId === (item.id === "sound" ? "ru" : "en")) &&
+          (!input.countryId ||
+            input.countryId === (item.id === "lighthouse" ? "ie" : "ca")) &&
+          (!input.qualityId ||
+            input.qualityId === (item.year === 2026 ? "1080" : "720")) &&
+          (input.yearFrom === undefined ||
+            (item.year !== undefined && item.year >= input.yearFrom)) &&
+          (input.yearTo === undefined ||
+            (item.year !== undefined && item.year <= input.yearTo)) &&
           (!search || item.title.toLocaleLowerCase().includes(search)),
       );
-      if (input.sort === "title")
+      if (input.sort === "title" || input.sort === "titleDescending")
         items.sort((first, second) => first.title.localeCompare(second.title));
+      if (input.sort === "oldest" || input.sort === "titleDescending")
+        items.reverse();
       const page = input.page ?? 1;
       return {
         items: items.slice((page - 1) * 24, page * 24),

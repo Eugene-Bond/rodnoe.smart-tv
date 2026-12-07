@@ -484,11 +484,13 @@ export function Spinner({ label }: { label?: string }) {
 
 export function Status({
   error,
+  focusId = "status-retry",
   retry,
   loading,
   text,
 }: {
   error?: unknown;
+  focusId?: string;
   retry?: () => void;
   loading?: boolean;
   text?: string;
@@ -521,7 +523,7 @@ export function Status({
       <div>
         <p>{message}</p>
         {retry && (
-          <Action focusId="status-retry" onClick={retry}>
+          <Action focusId={focusId} onClick={retry}>
             <RotateCw size={17} />
             {t("retry")}
           </Action>

@@ -127,6 +127,121 @@ describe("documented Client API", () => {
     expect((await channelImages())[0]).toBe(`${secureBase}fixture.tv.gif`);
   });
 
+  it("uses documented filter lookups and sends combined filters on every page", async () => {
+    const responses: Record<string, unknown> = {
+      login: { sid: "fixture-session" },
+      get_account_info: { account: {} },
+      get_type_movie: { groups: { item: { id: 4, title: "series" } } },
+      get_country_movie: {
+        groups: [
+          { id: 2, title: "Австралия" },
+          { id: 2, title: "duplicate" },
+          {},
+        ],
+      },
+      get_lang_movie: { groups: [{ id: "1", title: "ru" }] },
+      get_quality_movie: { groups: [{ id: "2", title: "1080" }] },
+      get_genre_movie: { groups: [{ id: "1", title: "Adventure" }] },
+      get_audio_lang: { lang: [{ title: "eng" }] },
+      get_quality_tv: { groups: [{ code: "hq", name: "high" }] },
+      get_channels_tv: { icons: {}, groups: [] },
+      get_list_movie: { options: { count: "0" } },
+    };
+    const transport = vi.fn<Transport>(async (command) => responses[command]);
+    const provider = createRodnoeProvider(transport);
+    await provider.login(credentials);
+    expect(await provider.catalogueOptions("type")).toEqual([
+      { id: "4", title: "series", contentKind: "episode" },
+    ]);
+    expect(await provider.catalogueOptions("country")).toEqual([
+      { id: "2", title: "Австралия" },
+    ]);
+    expect(await provider.catalogueOptions("language")).toEqual([
+      { id: "1", title: "ru" },
+    ]);
+    expect(await provider.catalogueOptions("quality")).toEqual([
+      { id: "2", title: "1080" },
+    ]);
+    expect(await provider.catalogueOptions("genre")).toEqual([
+      { id: "1", title: "Adventure" },
+    ]);
+    expect(await provider.channelOptions("language")).toEqual([
+      { id: "eng", title: "eng" },
+    ]);
+    expect(await provider.channelOptions("quality")).toEqual([
+      { id: "hq", title: "high" },
+    ]);
+    expect(
+      await provider.channels(undefined, {
+        languageId: "eng",
+        qualityId: "hq",
+      }),
+    ).toEqual({
+      groups: [],
+      channels: [],
+    });
+    expect(transport).toHaveBeenLastCalledWith(
+      "get_channels_tv",
+      {
+        sid: "fixture-session",
+        with_groups: "1",
+        with_epg: "1",
+        afilter: "eng",
+        quality: "hq",
+      },
+      undefined,
+    );
+    await provider.catalogue({
+      typeId: "4",
+      countryId: "2",
+      languageId: "1",
+      qualityId: "2",
+      genreIds: ["1", "3"],
+      yearFrom: 2000,
+      yearTo: 2020,
+      sort: "titleDescending",
+      search: "Пример",
+      ids: ["11", "27"],
+      parentId: "9",
+      page: 2,
+    });
+    expect(transport).toHaveBeenLastCalledWith(
+      "get_list_movie",
+      {
+        sid: "fixture-session",
+        extended: "1",
+        limit: "24",
+        page: "2",
+        type: "4",
+        country: "2",
+        lang: "1",
+        quality: "2",
+        genre: "1,3",
+        year: "2000,2020",
+        sort: "name",
+        word: "Пример",
+        idlist: "11,27",
+        parent: "9",
+      },
+      undefined,
+    );
+
+    await provider.catalogue({ yearFrom: 2020 });
+    expect(transport.mock.lastCall?.[1].year).toBe(">2019");
+    await provider.catalogue({ yearTo: 2020, sort: "oldest" });
+    expect(transport.mock.lastCall?.[1]).toMatchObject({
+      year: "<2021",
+      order: "1",
+    });
+    expect(transport.mock.lastCall?.[1]).not.toHaveProperty("sort");
+    await provider.catalogue({ yearFrom: 2020, yearTo: 2020, sort: "title" });
+    expect(transport.mock.lastCall?.[1]).toMatchObject({
+      year: "2020",
+      sort: "name",
+      order: "1",
+    });
+  });
+
   it("preserves canonical archive time and rejects insecure authorized media", async () => {
     const transport = vi.fn<Transport>(async (command) => {
       if (command === "login") return { sid: "session" };

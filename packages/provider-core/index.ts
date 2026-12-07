@@ -30,6 +30,11 @@ export interface ChannelCatalogue {
   groups: ChannelGroup[];
 }
 
+export interface ChannelFilters {
+  languageId?: string;
+  qualityId?: string;
+}
+
 export interface Program {
   id: string;
   channelId: string;
@@ -54,19 +59,28 @@ export interface Content {
   fixtureArt?: number;
 }
 
-export interface Genre {
+export interface FilterOption {
   id: string;
   title: string;
+  contentKind?: ContentKind | "image";
 }
 
-export type CatalogueSort = "recent" | "title";
+export type CatalogueFacet =
+  "type" | "genre" | "language" | "country" | "quality";
+export type CatalogueSort = "recent" | "oldest" | "title" | "titleDescending";
 
 export interface CatalogueQuery {
   kind?: ContentKind;
+  typeId?: string;
   parentId?: string;
   ids?: string[];
   search?: string;
-  genreId?: string;
+  genreIds?: string[];
+  languageId?: string;
+  countryId?: string;
+  qualityId?: string;
+  yearFrom?: number;
+  yearTo?: number;
   sort?: CatalogueSort;
   page?: number;
 }
@@ -108,9 +122,19 @@ export interface Provider {
   login(credentials: Credentials): Promise<Account>;
   validateSession(signal?: AbortSignal): Promise<void>;
   logout(): Promise<void>;
-  channels(signal?: AbortSignal): Promise<ChannelCatalogue>;
+  channels(
+    signal?: AbortSignal,
+    filters?: ChannelFilters,
+  ): Promise<ChannelCatalogue>;
   guide(input: GuideQuery, signal?: AbortSignal): Promise<Program[]>;
-  genres(signal?: AbortSignal): Promise<Genre[]>;
+  channelOptions(
+    facet: "language" | "quality",
+    signal?: AbortSignal,
+  ): Promise<FilterOption[]>;
+  catalogueOptions(
+    facet: CatalogueFacet,
+    signal?: AbortSignal,
+  ): Promise<FilterOption[]>;
   catalogue(
     input: CatalogueQuery,
     signal?: AbortSignal,

@@ -3,11 +3,13 @@ import { z } from "zod";
 import {
   HOUR,
   ProviderError,
+  type CatalogueFacet,
   type CatalogueQuery,
   type Channel,
   type ChannelCatalogue,
   type Content,
   type ContentKind,
+  type FilterOption,
   type Program,
   type Provider,
   type Stream,
@@ -17,6 +19,7 @@ import {
   API_BASE,
   boundedTransport,
   postTransport,
+  type Command,
   type Parameters,
   type Transport,
 } from "./transport";
@@ -35,6 +38,13 @@ const types: Partial<Record<ContentKind, string>> = {
   collection: "5",
   series: "6",
 };
+const catalogueCommands = {
+  type: "get_type_movie",
+  genre: "get_genre_movie",
+  language: "get_lang_movie",
+  country: "get_country_movie",
+  quality: "get_quality_movie",
+} as const satisfies Record<CatalogueFacet, Command>;
 const identifier = z
   .union([z.string().min(1), z.number().finite()])
   .transform(String);
@@ -63,6 +73,22 @@ const number = (value: unknown) =>
       : undefined;
 const id = (value: unknown) => string(value) ?? number(value)?.toString();
 const flag = (value: unknown) => value === true || value === 1 || value === "1";
+
+function filterOptions(
+  value: unknown,
+  key: "id" | "code" | "title" = "id",
+): FilterOption[] {
+  if (value === undefined) throw new ProviderError("invalidResponse");
+  const options = new Map<string, FilterOption>();
+  for (const raw of list(value)) {
+    const option = object(raw);
+    const optionId = id(option[key]);
+    const title = string(option.title ?? option.name) ?? optionId;
+    if (optionId && title && !options.has(optionId))
+      options.set(optionId, { id: optionId, title });
+  }
+  return [...options.values()];
+}
 
 const apiOrigin = new URL(API_BASE).origin;
 const channelLogoOrigin = "https://xlink.ws";
@@ -139,8 +165,11 @@ function channelArtwork(
   return icon.includes(".") ? artworkUrl(icon, "channel") : undefined;
 }
 
-function channels(response: WireObject): ChannelCatalogue {
-  if (response.channels === undefined)
+function channels(response: WireObject, filtered = false): ChannelCatalogue {
+  if (
+    response.channels === undefined &&
+    !(filtered && response.groups !== undefined)
+  )
     throw new ProviderError("invalidResponse");
   const icons = object(response.icons);
   const templates = [
@@ -261,13 +290,19 @@ export function createRodnoeProvider(
       loginInFlight = undefined;
       return session.logout();
     },
-    async channels(signal) {
+    async channels(signal, filters) {
       return channels(
         await session.call(
           "get_channels_tv",
-          { with_epg: "1", with_groups: "1" },
+          {
+            with_epg: "1",
+            with_groups: "1",
+            ...(filters?.languageId ? { afilter: filters.languageId } : {}),
+            ...(filters?.qualityId ? { quality: filters.qualityId } : {}),
+          },
           signal,
         ),
+        Boolean(filters?.languageId || filters?.qualityId),
       );
     },
     async guide(input, signal) {
@@ -295,15 +330,23 @@ export function createRodnoeProvider(
         });
       });
     },
-    async genres(signal) {
-      const response = await session.call("get_genre_movie", {}, signal);
-      if (response.groups === undefined)
-        throw new ProviderError("invalidResponse");
-      return list(response.groups).flatMap((raw) => {
-        const parsed = itemSchema.safeParse(raw);
-        const title = parsed.success && string(parsed.data.title);
-        return parsed.success && title ? [{ id: parsed.data.id, title }] : [];
-      });
+    async channelOptions(facet, signal) {
+      if (facet === "language") {
+        const response = await session.call("get_audio_lang", {}, signal);
+        return filterOptions(response.lang, "title");
+      }
+      const response = await session.call("get_quality_tv", {}, signal);
+      return filterOptions(response.groups, "code");
+    },
+    async catalogueOptions(facet, signal) {
+      const response = await session.call(catalogueCommands[facet], {}, signal);
+      const options = filterOptions(response.groups);
+      return facet === "type"
+        ? options.map((option) => ({
+            ...option,
+            contentKind: option.id === "2" ? "image" : kinds[option.id],
+          }))
+        : options;
     },
     async catalogue(input: CatalogueQuery, signal) {
       const limit = 24;
@@ -313,14 +356,22 @@ export function createRodnoeProvider(
         limit: String(limit),
         page: String(page),
       };
-      const type = input.kind && types[input.kind];
+      const type = input.typeId ?? (input.kind && types[input.kind]);
       if (type) fields.type = type;
       if (input.parentId) fields.parent = input.parentId;
-      if (input.genreId) fields.genre = input.genreId;
-      if (input.sort === "title") {
+      if (input.genreIds?.length) fields.genre = input.genreIds.join(",");
+      if (input.languageId) fields.lang = input.languageId;
+      if (input.countryId) fields.country = input.countryId;
+      if (input.qualityId) fields.quality = input.qualityId;
+      const { yearFrom, yearTo } = input;
+      if (yearFrom !== undefined && yearTo !== undefined)
+        fields.year =
+          yearFrom === yearTo ? String(yearFrom) : `${yearFrom},${yearTo}`;
+      else if (yearFrom !== undefined) fields.year = `>${yearFrom - 1}`;
+      else if (yearTo !== undefined) fields.year = `<${yearTo + 1}`;
+      if (input.sort === "title" || input.sort === "titleDescending")
         fields.sort = "name";
-        fields.order = "1";
-      }
+      if (input.sort === "title" || input.sort === "oldest") fields.order = "1";
       if (input.ids?.length) fields.idlist = input.ids.slice(0, 100).join(",");
       if (input.search) {
         const word = Array.from(input.search.trim()).slice(0, 50).join("");

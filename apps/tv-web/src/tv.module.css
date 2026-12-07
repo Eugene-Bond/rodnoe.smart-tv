@@ -1764,11 +1764,18 @@
   font-size: 1.4rem;
   text-align: center;
 }
+.searchBar {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  margin-bottom: 0.8rem;
+}
 .searchField {
   position: relative;
   display: block;
+  flex: 1;
+  min-width: 0;
   max-width: 44rem;
-  margin-bottom: 0.8rem;
 }
 .searchField svg {
   position: absolute;
@@ -1799,7 +1806,98 @@
   box-shadow: 0 0 0 0.2rem var(--focus-ring);
 }
 .hint {
-  margin: 0.4rem 0 2rem 1.4rem;
+  margin: 1rem 0 2rem;
+  color: var(--text-muted);
+}
+.searchFilters {
+  display: grid;
+  gap: 1.1rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid var(--panel-border);
+  border-radius: var(--radius-panel);
+  background: var(--panel-bg);
+}
+.searchFilters h2 {
+  font-size: 1.1rem;
+}
+.searchFilterGrid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.6rem;
+  margin-top: 0.65rem;
+}
+.searchChoice,
+.searchFilterInput input {
+  padding: 0.65rem 0.85rem;
+  border: 0;
+  border-radius: var(--radius-control);
+  color: var(--text);
+  background: var(--surface-strong);
+  box-shadow: inset 0 0 0 1px var(--hairline);
+}
+.searchChoice {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.5rem;
+  text-align: start;
+}
+.searchChoice > span {
+  min-width: 0;
+}
+.searchChoice svg {
+  flex: none;
+}
+.searchChoice strong,
+.searchChoice small {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.searchChoice small {
+  margin-top: 0.25rem;
+  color: var(--text-muted);
+}
+.searchFilterInput {
+  display: grid;
+  align-content: end;
+  gap: 0.35rem;
+  color: var(--text-muted);
+  font-size: 0.88rem;
+}
+.searchFilterInput input {
+  width: 100%;
+  min-height: 2.5rem;
+}
+.searchFilterInput input:focus {
+  outline: none;
+  box-shadow: 0 0 0 0.18rem var(--focus-ring);
+}
+.searchFilterHead,
+.searchFilterActions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.6rem;
+}
+.searchFilterHead {
+  justify-content: space-between;
+  margin-bottom: 0.65rem;
+}
+.searchOptions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+}
+.searchOptions button {
+  max-width: 100%;
+  white-space: normal;
+}
+.searchSelectionCount,
+.searchFilterError {
+  margin: 0.55rem 0 0;
   color: var(--text-muted);
 }
 

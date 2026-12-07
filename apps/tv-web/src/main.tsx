@@ -66,9 +66,9 @@ import {
   LibraryPage,
   Live,
   Programme,
-  Search,
   Settings,
 } from "./screens";
+import { Search } from "./search";
 import { applySkin, applyViewportScale } from "./skin";
 import { useApp, type Ambient, type Section } from "./state";
 import styles from "./tv.module.css";
@@ -428,12 +428,18 @@ function App() {
   }, [account, overlay, section]);
   useEffect(() => {
     const back = () => {
-      if (
-        !document.fullscreenElement &&
-        (useApp.getState().section !== "home" ||
-          useApp.getState().overlays.length)
-      )
-        useApp.getState().back();
+      if (document.fullscreenElement) return;
+      const state = useApp.getState();
+      if (state.overlays.length) {
+        state.back();
+      } else if (
+        state.section !== "home" &&
+        window.dispatchEvent(
+          new Event("rodnoe-section-back", { cancelable: true }),
+        )
+      ) {
+        state.back();
+      }
     };
     const onKey = (event: KeyboardEvent) => {
       if (event.defaultPrevented || event.repeat) return;

@@ -247,6 +247,78 @@ test("the guide browses dates and opens live or upcoming programme details", asy
   await expect(upcoming).toBeFocused();
 });
 
+test("search combines provider filters and restores keyboard focus after applying them", async ({
+  page,
+}) => {
+  await page.goto("/");
+  await nav(page, "Search").click();
+  await page.getByRole("button", { name: "Videos", exact: true }).click();
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  await filters.focus();
+  await page.keyboard.press("Enter");
+  await expect(
+    page.getByRole("button", { name: /^Content type/ }),
+  ).toBeFocused();
+  const genres = page.getByRole("button", { name: /^Genre/ });
+  await genres.focus();
+  await page.keyboard.press("Enter");
+  const done = page.getByRole("button", { name: "Done" });
+  await expect(done).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  const genrePicker = page.getByRole("group", { name: "Genre" });
+  await expect(genrePicker.locator("button:focus")).toHaveAttribute(
+    "aria-pressed",
+    /true|false/,
+  );
+  await genrePicker.getByRole("button", { name: "Documentary" }).click();
+  await genrePicker.getByRole("button", { name: "Adventure" }).click();
+  await page.keyboard.press("Escape");
+  await expect(genres).toBeFocused();
+  await expect(genres).toContainText("2 selected");
+  await page.getByRole("button", { name: /^Country/ }).click();
+  await page.getByRole("button", { name: "Canada", exact: true }).click();
+  await page.getByLabel("From year").fill("2026");
+  await page.getByLabel("To year").fill("2025");
+  const apply = page.getByRole("button", { name: "Apply filters" });
+  await apply.click();
+  await expect(page.getByRole("alert")).toHaveText(
+    "Enter four-digit years in ascending order.",
+  );
+  await page.getByLabel("From year").fill("2025");
+  await apply.click();
+  await expect(filters).toBeFocused();
+  const videos = page.getByRole("region", { name: "Video results" });
+  await expect(
+    videos.getByRole("button", { name: /Where the Earth Rises/ }),
+  ).toBeVisible();
+  await expect(
+    videos.getByRole("button", { name: /Lighthouse at the Edge/ }),
+  ).toHaveCount(0);
+
+  await page.getByRole("button", { name: "Channels", exact: true }).click();
+  await filters.click();
+  await page.getByRole("button", { name: /^Audio language/ }).click();
+  await page.getByRole("button", { name: "English", exact: true }).click();
+  await apply.click();
+  const channels = page.getByRole("region", { name: "Channels" });
+  await expect(
+    channels.getByRole("button", { name: "Watch Terra" }),
+  ).toBeVisible();
+  await expect(
+    channels.getByRole("button", { name: "Watch Frontier" }),
+  ).toHaveCount(0);
+  await page.getByRole("searchbox").fill("3");
+  await expect(
+    channels.getByRole("button", { name: "Watch Metro" }),
+  ).toBeVisible();
+  await expect(
+    channels.getByRole("button", { name: "Watch Terra" }),
+  ).toHaveCount(0);
+  await filters.click();
+  await page.getByRole("button", { name: "Reset filters" }).click();
+  await expect(filters).toHaveText("Filters");
+});
+
 test("catalogue search, series episodes, resume, watchlist, and demo sign-in", async ({
   page,
 }) => {
