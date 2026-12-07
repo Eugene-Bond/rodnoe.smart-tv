@@ -37,6 +37,8 @@ if (bridge)
   };
 
 export const isAndroidNative = Boolean(bridge);
+export const isFireTvNative =
+  isAndroidNative && import.meta.env.MODE === "firetv-test";
 
 function send(
   method: string,
@@ -99,10 +101,20 @@ export const androidAccess = {
 };
 
 export const fireTvScreen = {
-  available: isAndroidNative && import.meta.env.MODE === "firetv-test",
   readMargin: () => send("getScreenMargin", {}) as Promise<number>,
   setMargin: (margin: number) =>
     send("setScreenMargin", { margin }) as Promise<number>,
+};
+
+export const fireTvHttpApproval = {
+  query: {
+    queryKey: ["fireTvHttpVodApproval"] as const,
+    queryFn: () => send("getHttpVodApproval", {}) as Promise<boolean>,
+    staleTime: Infinity,
+    networkMode: "always" as const,
+  },
+  save: (approved: boolean) =>
+    send("setHttpVodApproval", { approved }) as Promise<boolean>,
 };
 
 export type PinMemory = {

@@ -28,7 +28,13 @@ import {
   focusElement,
   Status,
 } from "./components";
-import { androidPlayer, isAndroidNative, type PinMemory } from "./native";
+import {
+  androidPlayer,
+  fireTvHttpApproval,
+  isAndroidNative,
+  isFireTvNative,
+  type PinMemory,
+} from "./native";
 import { Catalogue, channelsKey, favoritesKey } from "./screens";
 import { livePlayback, useApp, type Playback } from "./state";
 import {
@@ -525,14 +531,10 @@ export function PlayerScreen({
   const [submitted, setSubmitted] = useState("");
   const [retry, setRetry] = useState(0);
   const [current, setCurrent] = useState(playback);
-  const [approvedLegacyVod, setApprovedLegacyVod] = useState(false);
   const [archivePosition, setArchivePosition] = useState<ArchivePosition>(
     () => ({ offset: Math.floor(playback.resume ?? 0), playWhenReady: true }),
   );
-  const useArchiveStart =
-    isAndroidNative &&
-    import.meta.env.MODE === "firetv-test" &&
-    current.request.kind === "archive";
+  const useArchiveStart = isFireTvNative && current.request.kind === "archive";
   const archiveOffset = useArchiveStart ? archivePosition.offset : 0;
   const requestKey = `${playbackKey(current.request)}:${retry}:${Boolean(submitted)}:${archiveOffset}`;
   const [resolved, setResolved] = useState<{
@@ -542,12 +544,27 @@ export function PlayerScreen({
   }>();
   const result: { stream?: Stream; error?: unknown } =
     resolved?.key === requestKey ? resolved : {};
-  const legacyVod = result.stream?.url.startsWith("http://") === true;
-  const legacyApproved = legacyVod && approvedLegacyVod;
-  const needsLegacyApproval = legacyVod && !legacyApproved;
   const setResult = (value: { stream?: Stream; error?: unknown }) =>
     setResolved({ key: requestKey, ...value });
   const queryClient = useQueryClient();
+  const approval = useQuery({
+    ...fireTvHttpApproval.query,
+    enabled: isFireTvNative && current.request.kind === "vod",
+  });
+  const saveApproval = useMutation({
+    mutationFn: fireTvHttpApproval.save,
+    networkMode: "always",
+    onSuccess: (approved) => {
+      setRetry((count) => count + 1);
+      queryClient.setQueryData(fireTvHttpApproval.query.queryKey, approved);
+    },
+  });
+  const legacyVod = result.stream?.url.startsWith("http://") === true;
+  const checkingLegacyApproval = legacyVod && approval.isPending;
+  const legacyApproved =
+    legacyVod && approval.data === true && !saveApproval.isPending;
+  const needsLegacyApproval =
+    legacyVod && !checkingLegacyApproval && !legacyApproved;
   const allChannels = useQuery({
     queryKey: channelsKey,
     enabled: current.request.kind !== "vod",
@@ -701,6 +718,7 @@ export function PlayerScreen({
   return (
     <main className={styles.player} aria-label={t("player")}>
       {result.stream &&
+        !checkingLegacyApproval &&
         !needsLegacyApproval &&
         (isAndroidNative ? (
           <NativeVideo
@@ -778,19 +796,30 @@ export function PlayerScreen({
           <Status error={changeFavorite.error} />
         </div>
       )}
+      {checkingLegacyApproval && (
+        <div className={styles.playerStatus}>
+          <Status loading />
+        </div>
+      )}
       {needsLegacyApproval && (
         <div className={styles.playerStatus}>
           <div className={styles.pinPanel}>
             <p>{t("fireTvLegacyVodNotice")}</p>
             <Action
               focusId="legacy-vod-accept"
+              aria-disabled={saveApproval.isPending}
               onClick={() => {
-                setApprovedLegacyVod(true);
-                setRetry((count) => count + 1);
+                if (!saveApproval.isPending) saveApproval.mutate(true);
               }}
             >
               {t("playOverHttp")}
             </Action>
+            {saveApproval.error && (
+              <Status
+                error={saveApproval.error}
+                text={t("httpApprovalError")}
+              />
+            )}
           </div>
         </div>
       )}

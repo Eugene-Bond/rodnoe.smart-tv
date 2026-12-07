@@ -49,6 +49,7 @@ function revealFocus(element: HTMLElement) {
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   focusId: string;
   selected?: boolean;
+  onDown?: () => void;
 }
 export function FocusButton({
   focusId,
@@ -56,13 +57,22 @@ export function FocusButton({
   children,
   className = "",
   onClick,
+  onDown,
   ...rest
 }: ButtonProps) {
   const enabled = useContext(FocusScope);
   const { ref, focused, focusSelf } = useFocusable<
     ButtonHTMLAttributes<HTMLButtonElement>,
     HTMLButtonElement
-  >({ focusKey: focusId, focusable: enabled && !rest.disabled });
+  >({
+    focusKey: focusId,
+    focusable: enabled && !rest.disabled,
+    onArrowPress: (direction) => {
+      if (direction !== "down" || !onDown) return true;
+      onDown();
+      return false;
+    },
+  });
   return (
     <button
       ref={ref}

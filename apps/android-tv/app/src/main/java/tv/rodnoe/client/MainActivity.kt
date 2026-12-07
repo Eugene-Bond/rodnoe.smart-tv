@@ -81,6 +81,7 @@ class MainActivity : ComponentActivity() {
         const val MAX_RESPONSE = 4L * 1024L * 1024L
         const val DEFAULT_SCREEN_MARGIN = 8
         const val SCREEN_MARGIN = "screen_margin"
+        const val HTTP_VOD_APPROVED = "http_vod_approved"
         val screenMargins = setOf(5, DEFAULT_SCREEN_MARGIN, 10)
         val accessWorker = Executors.newSingleThreadExecutor()
         val allowedFields = mapOf(
@@ -258,6 +259,14 @@ class MainActivity : ComponentActivity() {
                 true
             }
             "clearSavedAccess" -> if (id >= 0) accessRequest(id, proxy) { clear(); true }
+            "getHttpVodApproval" -> if (id >= 0 && BuildConfig.FIRE_TV_VOD_TEST) {
+                respond(proxy, id, getPreferences(MODE_PRIVATE).getBoolean(HTTP_VOD_APPROVED, false))
+            }
+            "setHttpVodApproval" -> if (id >= 0 && BuildConfig.FIRE_TV_VOD_TEST) {
+                val approved = fields.opt("approved") as? Boolean
+                if (approved == null) respond(proxy, id, error = "unsupported")
+                else saveHttpVodApproval(id, proxy, approved)
+            }
             "getScreenMargin" -> if (id >= 0 && BuildConfig.FIRE_TV_VOD_TEST) respond(proxy, id, contentLayout.marginPercent)
             "setScreenMargin" -> if (id >= 0 && BuildConfig.FIRE_TV_VOD_TEST) {
                 val value = fields.optInt("margin", -1)
@@ -273,6 +282,17 @@ class MainActivity : ComponentActivity() {
             }
             "stop" -> { closePlayer(); if (id >= 0) respond(proxy, id, true) }
             else -> if (id >= 0) respond(proxy, id, error = "unsupported")
+        }
+    }
+
+    private fun saveHttpVodApproval(id: Long, proxy: JavaScriptReplyProxy, approved: Boolean) {
+        val preferences = getPreferences(MODE_PRIVATE)
+        accessWorker.execute {
+            val saved = preferences.edit().putBoolean(HTTP_VOD_APPROVED, approved).commit()
+            runOnUiThread {
+                if (saved) respond(proxy, id, approved)
+                else respond(proxy, id, error = "storage")
+            }
         }
     }
 
@@ -342,6 +362,7 @@ class MainActivity : ComponentActivity() {
         val isHttp = uri.scheme == "http"
         if (isHttp) {
             if (!BuildConfig.FIRE_TV_VOD_TEST || !fields.optBoolean("allowLegacyVod") || fields.optString("kind") != "vod") return false
+            if (!getPreferences(MODE_PRIVATE).getBoolean(HTTP_VOD_APPROVED, false)) return false
             val url = source.toHttpUrlOrNull() ?: return false
             if (!isFireTvVodOrigin(url) || url.encodedQuery.isNullOrEmpty()) return false
         } else if (source != "./demo.webm" && (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null)) {

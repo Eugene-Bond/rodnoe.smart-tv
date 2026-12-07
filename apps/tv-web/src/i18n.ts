@@ -121,8 +121,13 @@ const en = {
   fireTvWebViewUnavailable:
     "This Fire TV WebView cannot start the native player. Check for a Fire OS update.",
   fireTvLegacyVodNotice:
-    "Rodnoe.TV delivers this title over HTTP. The signed playback link will travel unencrypted.",
+    "Rodnoe.TV delivers this title over HTTP. The playback link travels unencrypted. This Fire TV will remember your approval. You can change it in Settings.",
   playOverHttp: "Play over HTTP",
+  httpPlayback: "HTTP playback",
+  httpPlaybackText:
+    "Applies to movies and episodes from the approved Rodnoe.TV server. HTTP playback links travel unencrypted.",
+  rememberHttpApproval: "Remember HTTP playback approval",
+  httpApprovalError: "Could not update HTTP playback approval.",
   error_provider: "The provider could not complete the request.",
   playbackError: "The video could not play on this device.",
   error_browserNetwork:
@@ -249,8 +254,13 @@ const ru: Record<keyof typeof en, string> = {
   fireTvWebViewUnavailable:
     "WebView на этом устройстве не может запустить видеоплеер. Проверьте, есть ли обновление Fire OS.",
   fireTvLegacyVodNotice:
-    "Родное ТВ передаёт этот материал по HTTP. Ссылка для воспроизведения будет передана без шифрования.",
+    "Родное ТВ передаёт этот материал по HTTP. Ссылка для воспроизведения передаётся без шифрования. Fire TV запомнит ваше разрешение. Его можно изменить в настройках.",
   playOverHttp: "Смотреть по HTTP",
+  httpPlayback: "Воспроизведение по HTTP",
+  httpPlaybackText:
+    "Для фильмов и сериалов с разрешённого сервера Родного ТВ. Ссылки для воспроизведения по HTTP передаются без шифрования.",
+  rememberHttpApproval: "Запомнить разрешение на просмотр по HTTP",
+  httpApprovalError: "Не удалось изменить разрешение на просмотр по HTTP.",
   error_provider: "Провайдер не смог выполнить запрос.",
   playbackError: "На этом устройстве не удалось воспроизвести видео.",
   error_browserNetwork:

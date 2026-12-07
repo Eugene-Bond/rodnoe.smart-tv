@@ -38,7 +38,7 @@ import {
   Row,
   Status,
 } from "./components";
-import { fireTvScreen } from "./native";
+import { fireTvHttpApproval, fireTvScreen, isFireTvNative } from "./native";
 import { livePlayback, useApp, type Section } from "./state";
 import styles from "./tv.module.css";
 
@@ -288,6 +288,12 @@ export function Live({ provider }: { provider: Provider }) {
     { id: "favorites", title: t("favorites") },
     ...(channels.data?.groups ?? []),
   ];
+  const loadMore = () => {
+    const next = items[limit];
+    if (!next) return;
+    setLimit(limit + 24);
+    setNextFocus(`live-${next.id}`);
+  };
   return (
     <div className={styles.page}>
       <h1>{t("live")}</h1>
@@ -326,15 +332,7 @@ export function Live({ provider }: { provider: Provider }) {
             ))}
           </div>
           {items.length > limit && (
-            <Action
-              focusId="more-channel"
-              onClick={() => {
-                const next = items[limit];
-                if (!next) return;
-                setLimit(limit + 24);
-                setNextFocus(`live-${next.id}`);
-              }}
-            >
+            <Action focusId="more-channel" onClick={loadMore} onDown={loadMore}>
               {t("moreResults")}
             </Action>
           )}
@@ -774,6 +772,11 @@ export function Catalogue({
     query.isFetchingNextPage,
     query.isFetchNextPageError,
   ]);
+  const loadMore = () => {
+    if (query.isFetching || pendingPage.current) return;
+    pendingPage.current = { data: query.data, count: items.length };
+    void query.fetchNextPage();
+  };
   return (
     <div className={section ? styles.page : undefined}>
       {section && <h1>{t(section)}</h1>}
@@ -840,11 +843,8 @@ export function Catalogue({
         <Action
           focusId={moreId}
           aria-disabled={query.isFetching}
-          onClick={() => {
-            if (query.isFetching || pendingPage.current) return;
-            pendingPage.current = { data: query.data, count: items.length };
-            void query.fetchNextPage();
-          }}
+          onClick={loadMore}
+          onDown={loadMore}
         >
           {t(query.isFetchingNextPage ? "loading" : "moreResults")}
         </Action>
@@ -1007,7 +1007,12 @@ export function Settings({
         </Action>
         {signOut.error && <Status error text={t("error_clearSignIn")} />}
       </section>
-      {fireTvScreen.available && <ScreenFit />}
+      {isFireTvNative && (
+        <>
+          <ScreenFit />
+          <HttpPlaybackSettings />
+        </>
+      )}
       <section className={styles.settingsPanel}>
         <h2>{t("language")}</h2>
         <div className={styles.actions}>
@@ -1119,6 +1124,39 @@ function ScreenFit() {
       {(margin.error || resize.error) && (
         <Status error={margin.error ?? resize.error} />
       )}
+    </section>
+  );
+}
+
+function HttpPlaybackSettings() {
+  const { t } = useTranslation();
+  const client = useQueryClient();
+  const approval = useQuery(fireTvHttpApproval.query);
+  const saveApproval = useMutation({
+    mutationFn: fireTvHttpApproval.save,
+    networkMode: "always",
+    onSuccess: (approved) =>
+      client.setQueryData(fireTvHttpApproval.query.queryKey, approved),
+  });
+  const approved = approval.data === true;
+  const busy = approval.isPending || saveApproval.isPending;
+  const error = approval.error ?? saveApproval.error;
+  return (
+    <section className={styles.settingsPanel}>
+      <h2>{t("httpPlayback")}</h2>
+      <p>{t("httpPlaybackText")}</p>
+      <Action
+        focusId="remember-http-vod"
+        selected={approved}
+        aria-pressed={approved}
+        aria-disabled={busy}
+        onClick={() => {
+          if (!busy) saveApproval.mutate(!approved);
+        }}
+      >
+        {t("rememberHttpApproval")}
+      </Action>
+      {error && <Status error={error} text={t("httpApprovalError")} />}
     </section>
   );
 }

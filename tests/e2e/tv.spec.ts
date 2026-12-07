@@ -89,7 +89,7 @@ test("the D-pad keeps the selected item visible at Fire TV viewport size", async
   expect(await section.evaluate((area) => area.scrollTop)).toBe(0);
 });
 
-test("load more focuses the first added channel even on the last page", async ({
+test("Down and OK on load more focus the first added channel", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 806, height: 454 });
@@ -100,7 +100,8 @@ test("load more focuses the first added channel even on the last page", async ({
   for (let count = 24; count <= 240; count += 24) {
     await expect(channels).toHaveCount(count);
     await more.focus();
-    await more.press("Enter");
+    await expect(channels).toHaveCount(count);
+    await more.press(count === 24 ? "Enter" : "ArrowDown");
     const firstNew = channels.nth(count);
     await expect(firstNew).toBeFocused();
     await expect(firstNew).toBeInViewport({ ratio: 1 });
@@ -120,7 +121,7 @@ test("a catalogue page and its detail view keep visible focus after scrolling", 
   );
   await expect(titles).toHaveCount(24);
   await more.focus();
-  await more.press("Enter");
+  await more.press("ArrowDown");
   const firstNew = titles.nth(24);
   await expect(firstNew).toBeFocused();
   await expect(firstNew).toBeInViewport({ ratio: 1 });
