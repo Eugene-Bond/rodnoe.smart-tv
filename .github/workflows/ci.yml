@@ -38,7 +38,13 @@ jobs:
           cache: gradle
       - run: pnpm install --frozen-lockfile
       - run: pnpm build:android:assets
-      - run: sdkmanager 'platforms;android-36' 'build-tools;35.0.0'
+      - name: Ensure Android SDK packages are installed
+        run: |
+          if [ ! -f "$ANDROID_HOME/platforms/android-36/android.jar" ] ||
+             [ ! -x "$ANDROID_HOME/build-tools/35.0.0/aapt2" ]; then
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --install \
+              'platforms;android-36' 'build-tools;35.0.0'
+          fi
       - run: ./gradlew --no-daemon assembleDebug bundleRelease
         working-directory: apps/android-tv
       - uses: actions/upload-artifact@v4
