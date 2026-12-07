@@ -352,6 +352,7 @@ function openArchive(program: Program, channel: Channel, focus: string) {
           id: program.id,
           title: program.title,
           description: program.description,
+          runtimeSeconds: (program.end - program.start) / 1000,
           image: channel.image,
           fixtureArt: channel.fixtureArt,
         },

@@ -93,7 +93,8 @@ export const androidPlayer = {
     kind: PlaybackRequest["kind"],
     resume: number | undefined,
     allowLegacyVod: boolean,
-  ) => send("play", { ...stream, kind, resume, allowLegacyVod }),
+    playWhenReady?: boolean,
+  ) => send("play", { ...stream, kind, resume, allowLegacyVod, playWhenReady }),
   stop: () => {
     void send("stop", {}).catch(() => undefined);
   },

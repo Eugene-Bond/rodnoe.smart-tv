@@ -159,6 +159,7 @@
 }
 .focusable {
   outline: none;
+  scroll-margin: 0.4rem;
 }
 .focusable[data-focused] {
   outline: 2px solid var(--accent);
@@ -849,6 +850,47 @@
   }
   .guideRow .schedule {
     grid-column: span 4;
+  }
+}
+
+@media (max-height: 580px) {
+  .sidebar {
+    padding-top: 0.9rem;
+    padding-bottom: 0.7rem;
+  }
+  .navigation {
+    margin-top: 0.75rem;
+  }
+  .navGroup {
+    margin-top: 0.4rem;
+    padding-top: 0.4rem;
+  }
+  .navItem {
+    min-height: 2rem;
+    padding-top: 0.32rem;
+    padding-bottom: 0.32rem;
+  }
+  .sidebarFoot {
+    padding-top: 0.45rem;
+  }
+  .hero {
+    height: auto;
+    min-height: 0;
+  }
+  .heroCopy {
+    padding-top: 1.6rem;
+    padding-bottom: 1.6rem;
+  }
+  .heroCopy h1 {
+    max-width: 16ch;
+    font-size: clamp(2.15rem, 4.1vw, 3rem);
+    overflow-wrap: anywhere;
+  }
+  .heroDescription {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 3;
+    overflow: hidden;
   }
 }
 

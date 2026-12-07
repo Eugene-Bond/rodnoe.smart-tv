@@ -432,16 +432,23 @@ function Video({
   );
 }
 
+interface ArchivePosition {
+  offset: number;
+  playWhenReady: boolean;
+}
+
 function NativeVideo({
   stream,
   playback,
   retry,
   allowLegacyVod,
+  archivePosition,
 }: {
   stream: Stream;
   playback: Playback;
   retry: () => void;
   allowLegacyVod: boolean;
+  archivePosition?: ArchivePosition;
 }) {
   const [error, setError] = useState<unknown>();
   useEffect(() => {
@@ -450,15 +457,38 @@ function NativeVideo({
       const report = (
         event as CustomEvent<{ position: number; duration: number }>
       ).detail;
-      useApp
-        .getState()
-        .saveProgress(playback, report.position, report.duration);
+      const duration = archivePosition
+        ? playback.content.runtimeSeconds
+        : report.duration;
+      if (duration)
+        useApp
+          .getState()
+          .saveProgress(
+            playback,
+            report.position + (archivePosition?.offset ?? 0),
+            duration,
+          );
     };
-    const fail = () => setError(new ProviderError("unsupported"));
+    const fail = (event: Event) => {
+      const { providerRejectedVod } = (
+        event as CustomEvent<{ providerRejectedVod?: boolean }>
+      ).detail;
+      setError(
+        new ProviderError(
+          providerRejectedVod ? "vodProviderRejected" : "unsupported",
+        ),
+      );
+    };
     window.addEventListener("rodnoe-progress", position);
     window.addEventListener("rodnoe-playbackError", fail);
     void androidPlayer
-      .start(stream, playback.request.kind, playback.resume, allowLegacyVod)
+      .start(
+        stream,
+        playback.request.kind,
+        archivePosition ? undefined : playback.resume,
+        allowLegacyVod,
+        archivePosition?.playWhenReady,
+      )
       .catch((error: unknown) => {
         if (active) setError(error);
       });
@@ -468,7 +498,7 @@ function NativeVideo({
       window.removeEventListener("rodnoe-playbackError", fail);
       androidPlayer.stop();
     };
-  }, [stream, playback, allowLegacyVod]);
+  }, [stream, playback, allowLegacyVod, archivePosition]);
   return (
     <div className={styles.playerStatus}>
       <Status
@@ -492,8 +522,16 @@ export function PlayerScreen({
   const [submitted, setSubmitted] = useState("");
   const [retry, setRetry] = useState(0);
   const [current, setCurrent] = useState(playback);
-  const [approvedLegacyRequest, setApprovedLegacyRequest] = useState("");
-  const requestKey = `${playbackKey(current.request)}:${retry}:${Boolean(submitted)}`;
+  const [approvedLegacyVod, setApprovedLegacyVod] = useState(false);
+  const [archivePosition, setArchivePosition] = useState<ArchivePosition>(
+    () => ({ offset: Math.floor(playback.resume ?? 0), playWhenReady: true }),
+  );
+  const useArchiveStart =
+    isAndroidNative &&
+    import.meta.env.MODE === "firetv-test" &&
+    current.request.kind === "archive";
+  const archiveOffset = useArchiveStart ? archivePosition.offset : 0;
+  const requestKey = `${playbackKey(current.request)}:${retry}:${Boolean(submitted)}:${archiveOffset}`;
   const [resolved, setResolved] = useState<{
     key: string;
     stream?: Stream;
@@ -502,7 +540,7 @@ export function PlayerScreen({
   const result: { stream?: Stream; error?: unknown } =
     resolved?.key === requestKey ? resolved : {};
   const legacyVod = result.stream?.url.startsWith("http://") === true;
-  const legacyApproved = legacyVod && approvedLegacyRequest === requestKey;
+  const legacyApproved = legacyVod && approvedLegacyVod;
   const needsLegacyApproval = legacyVod && !legacyApproved;
   const setResult = (value: { stream?: Stream; error?: unknown }) =>
     setResolved({ key: requestKey, ...value });
@@ -531,9 +569,14 @@ export function PlayerScreen({
   });
   useEffect(() => {
     const controller = new AbortController();
+    const request = current.request;
+    const requested =
+      archiveOffset && request.kind === "archive"
+        ? { ...request, start: request.start + archiveOffset * 1000 }
+        : request;
     void provider
       .resolve(
-        submitted ? { ...current.request, pin: submitted } : current.request,
+        submitted ? { ...requested, pin: submitted } : requested,
         controller.signal,
       )
       .then(
@@ -547,7 +590,37 @@ export function PlayerScreen({
         },
       );
     return () => controller.abort();
-  }, [current, submitted, requestKey, provider]);
+  }, [current, submitted, requestKey, provider, archiveOffset]);
+
+  useEffect(() => {
+    if (!useArchiveStart || current.request.kind !== "archive") return;
+    const { start } = current.request;
+    const seek = (event: Event) => {
+      const { elapsed, seconds, playWhenReady } = (
+        event as CustomEvent<{
+          elapsed: number;
+          seconds: number;
+          playWhenReady: boolean;
+        }>
+      ).detail;
+      if (!Number.isFinite(elapsed) || !Number.isFinite(seconds)) return;
+      const availableUntil = Math.min(
+        current.content.runtimeSeconds ?? Infinity,
+        (Date.now() - start) / 1000,
+      );
+      const offset = Math.max(
+        0,
+        Math.floor(
+          Math.min(archiveOffset + elapsed + seconds, availableUntil - 1),
+        ),
+      );
+      if (offset === archiveOffset && offset !== 0) return;
+      setArchivePosition({ offset, playWhenReady });
+      if (offset === archiveOffset) setRetry((count) => count + 1);
+    };
+    window.addEventListener("rodnoe-archiveSeek", seek);
+    return () => window.removeEventListener("rodnoe-archiveSeek", seek);
+  }, [useArchiveStart, archiveOffset, current]);
 
   const changePlayback = (next: Playback) => {
     setSubmitted("");
@@ -618,6 +691,7 @@ export function PlayerScreen({
             playback={current}
             retry={retryPlayback}
             allowLegacyVod={legacyApproved}
+            archivePosition={useArchiveStart ? archivePosition : undefined}
           />
         ) : (
           <Video
@@ -692,7 +766,10 @@ export function PlayerScreen({
             <p>{t("fireTvLegacyVodNotice")}</p>
             <Action
               focusId="legacy-vod-accept"
-              onClick={() => setApprovedLegacyRequest(requestKey)}
+              onClick={() => {
+                setApprovedLegacyVod(true);
+                setRetry((count) => count + 1);
+              }}
             >
               {t("playOverHttp")}
             </Action>

@@ -52,6 +52,26 @@ test("keyboard navigation opens the feature, plays locally and restores focus", 
   expect(external).toEqual([]);
 });
 
+test("the D-pad keeps the selected item visible at Fire TV viewport size", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 864, height: 486 });
+  await page.goto("/?scenario=large");
+  await expect(nav(page, "Home")).toBeFocused();
+  for (let index = 0; index < 8; index += 1)
+    await page.keyboard.press("ArrowDown");
+  await expect(nav(page, "Settings")).toBeFocused();
+  await expect(nav(page, "Settings")).toBeInViewport({ ratio: 1 });
+
+  await nav(page, "Live TV").click();
+  await page.getByRole("button", { name: "Watch Terra", exact: true }).focus();
+  for (let index = 0; index < 5; index += 1)
+    await page.keyboard.press("ArrowDown");
+  const selectedChannel = page.locator('[data-focus-id^="live-"]:focus');
+  await expect(selectedChannel).toBeInViewport({ ratio: 1 });
+  expect(await page.evaluate(() => window.scrollY)).toBeGreaterThan(200);
+});
+
 test("live favorites, channel switching and archive playback", async ({
   page,
 }) => {

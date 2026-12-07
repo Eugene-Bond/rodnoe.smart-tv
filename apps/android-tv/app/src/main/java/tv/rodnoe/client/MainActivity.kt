@@ -5,6 +5,8 @@ import android.net.Uri
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
+import android.view.KeyEvent
 import android.view.View
 import android.webkit.WebResourceRequest
 import android.webkit.WebResourceResponse
@@ -15,10 +17,13 @@ import android.widget.FrameLayout
 import androidx.activity.ComponentActivity
 import androidx.activity.OnBackPressedCallback
 import androidx.media3.common.AudioAttributes
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MimeTypes
 import androidx.media3.common.PlaybackException
 import androidx.media3.common.Player
+import androidx.media3.common.Timeline
+import androidx.media3.datasource.HttpDataSource
 import androidx.media3.datasource.okhttp.OkHttpDataSource
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
@@ -29,7 +34,9 @@ import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import okhttp3.Call
 import okhttp3.Callback
+import okhttp3.Dns
 import okhttp3.FormBody
+import okhttp3.HttpUrl
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.Response
@@ -37,6 +44,8 @@ import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import org.json.JSONObject
 import org.json.JSONTokener
 import java.io.IOException
+import java.net.Inet4Address
+import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.TimeUnit
 
@@ -46,6 +55,7 @@ class MainActivity : ComponentActivity() {
         const val API_BASE = "https://core.rodnoe.tv/iptv/api/v1/json/"
         const val FIRE_TV_VOD_HOST = "185.97.150.12"
         const val FIRE_TV_VOD_PORT = 9274
+        const val ARCHIVE_SKIP_SECONDS = 60L
         const val MAX_RESPONSE = 4L * 1024L * 1024L
         val allowedFields = mapOf(
             "login" to setOf("login", "pass"),
@@ -72,6 +82,15 @@ class MainActivity : ComponentActivity() {
         .followRedirects(false)
         .followSslRedirects(false)
         .callTimeout(12, TimeUnit.SECONDS)
+        .apply {
+            if (BuildConfig.FIRE_TV_VOD_TEST) dns(object : Dns {
+                override fun lookup(hostname: String): List<InetAddress> {
+                    val addresses = Dns.SYSTEM.lookup(hostname)
+                    // The legacy media endpoint uses an IPv4 address.
+                    return addresses.filterIsInstance<Inet4Address>().ifEmpty { addresses }
+                }
+            })
+        }
         .build()
     private val fireTvVodHttp by lazy {
         OkHttpClient.Builder()
@@ -79,19 +98,40 @@ class MainActivity : ComponentActivity() {
             .followSslRedirects(false)
             .readTimeout(20, TimeUnit.SECONDS)
             .addInterceptor { chain ->
-                val url = chain.request().url
-                if (url.scheme != "http" || url.host != FIRE_TV_VOD_HOST || url.port != FIRE_TV_VOD_PORT ||
-                    url.username.isNotEmpty() || url.password.isNotEmpty()
-                ) throw IOException("Unapproved Fire TV VOD endpoint")
-                chain.proceed(chain.request())
+                var request = chain.request()
+                if (!isFireTvVodOrigin(request.url)) throw IOException("Unapproved Fire TV VOD endpoint")
+                if (request.header("Range") == null) {
+                    request = request.newBuilder().header("Range", "bytes=0-").build()
+                }
+                repeat(4) {
+                    val response = chain.proceed(request)
+                    if (response.code !in 300..399) return@addInterceptor response
+                    val destination = response.header("Location")?.let(request.url::resolve)
+                    if (destination == null || !isFireTvVodOrigin(destination)) {
+                        val origin = destination?.let { "${it.scheme}://${it.host}:${it.port}" } ?: "missing"
+                        val errorFile = destination?.takeIf { it.host == "errors.file-teleport.com" }
+                            ?.pathSegments?.lastOrNull()
+                            ?.takeIf { it.matches(Regex("[a-zA-Z_-]{3,30}(\\.(mp4|ts|m3u8))?")) }
+                        Log.w("RodnoePlayback", "VOD redirect outside approved origin (${response.code}): $origin ${errorFile.orEmpty()}")
+                        return@addInterceptor response
+                    }
+                    response.close()
+                    request = request.newBuilder().url(destination).build()
+                }
+                throw IOException("Too many Fire TV VOD redirects")
             }
             .build()
     }
+    private fun isFireTvVodOrigin(url: HttpUrl): Boolean =
+        url.scheme == "http" && url.host == FIRE_TV_VOD_HOST && url.port == FIRE_TV_VOD_PORT &&
+            url.username.isEmpty() && url.password.isEmpty()
+
     private val calls = ConcurrentHashMap<Long, Call>()
     private val handler = Handler(Looper.getMainLooper())
     private lateinit var web: WebView
     private lateinit var playerView: PlayerView
     private var player: ExoPlayer? = null
+    private var archivePlayback = false
     private var reply: JavaScriptReplyProxy? = null
     private var destroyed = false
     private var handlesBack = false
@@ -105,6 +145,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val layout = FrameLayout(this).also { it.setBackgroundColor(Color.BLACK) }
+        if (BuildConfig.FIRE_TV_VOD_TEST) {
+            layout.addOnLayoutChangeListener { view, left, top, right, bottom, _, _, _, _ ->
+                // Keep the five-percent TV safe area clear of interactive content.
+                val side = (right - left) / 20
+                val vertical = (bottom - top) / 20
+                if (view.paddingLeft != side || view.paddingTop != vertical) {
+                    view.setPadding(side, vertical, side, vertical)
+                }
+            }
+        }
         web = WebView(this)
         playerView = PlayerView(this).also { it.visibility = View.GONE }
         layout.addView(web, FrameLayout.LayoutParams(-1, -1))
@@ -228,9 +278,7 @@ class MainActivity : ComponentActivity() {
         if (isHttp) {
             if (!BuildConfig.FIRE_TV_VOD_TEST || !fields.optBoolean("allowLegacyVod") || fields.optString("kind") != "vod") return false
             val url = source.toHttpUrlOrNull() ?: return false
-            if (url.host != FIRE_TV_VOD_HOST || url.port != FIRE_TV_VOD_PORT ||
-                url.username.isNotEmpty() || url.password.isNotEmpty() || url.encodedQuery.isNullOrEmpty()
-            ) return false
+            if (!isFireTvVodOrigin(url) || url.encodedQuery.isNullOrEmpty()) return false
         } else if (source != "./demo.webm" && (uri.scheme != "https" || uri.host.isNullOrBlank() || uri.userInfo != null)) {
             return false
         }
@@ -242,13 +290,26 @@ class MainActivity : ComponentActivity() {
         if (isHttp) builder.setMediaSourceFactory(DefaultMediaSourceFactory(OkHttpDataSource.Factory(fireTvVodHttp)))
         val exo = builder.build()
         player = exo
-        playerView.player = exo
+        archivePlayback = BuildConfig.FIRE_TV_VOD_TEST && fields.optString("kind") == "archive"
+        playerView.player = if (archivePlayback) archiveControls(exo) else exo
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_progress)?.visibility =
+            if (archivePlayback) View.GONE else View.VISIBLE
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_position)?.visibility =
+            if (archivePlayback) View.GONE else View.VISIBLE
+        playerView.findViewById<View>(androidx.media3.ui.R.id.exo_duration)?.visibility =
+            if (archivePlayback) View.GONE else View.VISIBLE
         exo.setAudioAttributes(AudioAttributes.DEFAULT, true)
         exo.setHandleAudioBecomingNoisy(true)
         exo.addListener(object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) {
+                val rejectedVod = isHttp && (error.cause as? HttpDataSource.InvalidResponseCodeException)
+                    ?.headerFields?.any { (name, values) ->
+                        name.equals("location", ignoreCase = true) && values.any {
+                            it.toHttpUrlOrNull()?.host == "errors.file-teleport.com"
+                        }
+                    } == true
                 closePlayer()
-                emit("playbackError")
+                emit("playbackError", JSONObject().put("providerRejectedVod", rejectedVod))
             }
             override fun onIsPlayingChanged(isPlaying: Boolean) { if (!isPlaying) sendProgress() }
         })
@@ -258,14 +319,70 @@ class MainActivity : ComponentActivity() {
         playerView.visibility = View.VISIBLE
         web.visibility = View.INVISIBLE
         playerView.requestFocus()
-        exo.play()
+        exo.playWhenReady = fields.optBoolean("playWhenReady", true)
         handler.postDelayed(ticker, 5_000)
         return true
     }
 
+    private fun archiveControls(exo: ExoPlayer): Player = object : ForwardingPlayer(exo) {
+        override fun seekBack() = seekArchive(exo, -ARCHIVE_SKIP_SECONDS)
+        override fun seekForward() = seekArchive(exo, ARCHIVE_SKIP_SECONDS)
+        override fun getSeekBackIncrement(): Long = ARCHIVE_SKIP_SECONDS * 1000
+        override fun getSeekForwardIncrement(): Long = ARCHIVE_SKIP_SECONDS * 1000
+
+        override fun isCommandAvailable(command: Int): Boolean = getAvailableCommands().contains(command)
+
+        override fun getAvailableCommands(): Player.Commands = super.getAvailableCommands().buildUpon()
+            .add(Player.COMMAND_SEEK_BACK)
+            .add(Player.COMMAND_SEEK_FORWARD)
+            .remove(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
+            .build()
+    }
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        val exo = player
+        if (archivePlayback && exo != null) {
+            val seconds = when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_REWIND -> -ARCHIVE_SKIP_SECONDS
+                KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> ARCHIVE_SKIP_SECONDS
+                else -> return super.dispatchKeyEvent(event)
+            }
+            if (event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) seekArchive(exo, seconds)
+            return true
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    private fun archiveElapsedMs(exo: ExoPlayer): Long? {
+        val timeline = exo.currentTimeline
+        if (timeline.isEmpty) return null
+        val window = timeline.getWindow(exo.currentMediaItemIndex, Timeline.Window())
+        return (window.positionInFirstPeriodMs + exo.currentPosition).coerceAtLeast(0)
+    }
+
+    private fun seekArchive(exo: ExoPlayer, seconds: Long) {
+        if (player !== exo) return
+        val elapsed = archiveElapsedMs(exo) ?: return
+        emit("archiveSeek", JSONObject()
+            .put("elapsed", elapsed / 1000.0)
+            .put("seconds", seconds)
+            .put("playWhenReady", exo.playWhenReady))
+    }
+
     private fun sendProgress() {
         player?.let {
-            if (it.duration > 0) emit("progress", JSONObject().put("position", it.currentPosition / 1000.0).put("duration", it.duration / 1000.0))
+            val position = if (archivePlayback) archiveElapsedMs(it) else it.currentPosition
+            if (position != null && (it.duration > 0 || BuildConfig.FIRE_TV_VOD_TEST)) {
+                val report = JSONObject().put("position", position / 1000.0)
+                    .put("duration", it.duration.coerceAtLeast(0) / 1000.0)
+                if (BuildConfig.FIRE_TV_VOD_TEST) {
+                    val counters = it.videoDecoderCounters
+                    counters?.ensureUpdated()
+                    report.put("frames", counters?.renderedOutputBufferCount ?: 0)
+                    report.put("playing", it.isPlaying)
+                }
+                emit("progress", report)
+            }
         }
     }
 
@@ -274,6 +391,7 @@ class MainActivity : ComponentActivity() {
         handler.removeCallbacks(ticker)
         val previous = player
         player = null
+        archivePlayback = false
         playerView.player = null
         previous?.release()
         playerView.visibility = View.GONE

@@ -63,11 +63,12 @@ export function FocusButton({
       className={`${styles.focusable} ${className}`}
       data-focused={focused ? "true" : undefined}
       data-selected={selected ? "true" : undefined}
-      onFocus={() => {
+      onFocus={(event) => {
         if (getCurrentFocusKey() !== focusId) focusSelf();
-        if (ref.current?.closest("[data-row]")) {
-          ref.current.scrollIntoView({ block: "nearest", inline: "nearest" });
-        }
+        event.currentTarget.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+        });
       }}
       onClick={onClick}
     >
@@ -103,8 +104,12 @@ export function FocusInput({
       {...props}
       data-focus-id={focusId}
       ref={ref}
-      onFocus={() => {
+      onFocus={(event) => {
         if (getCurrentFocusKey() !== focusId) focusSelf();
+        event.currentTarget.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+        });
       }}
       onKeyDown={(event) => {
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
@@ -131,8 +136,12 @@ export function FocusSelect({
       {...props}
       data-focus-id={focusId}
       ref={ref}
-      onFocus={() => {
+      onFocus={(event) => {
         if (getCurrentFocusKey() !== focusId) focusSelf();
+        event.currentTarget.scrollIntoView({
+          block: "nearest",
+          inline: "nearest",
+        });
       }}
     />
   );
