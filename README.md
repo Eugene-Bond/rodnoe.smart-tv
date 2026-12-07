@@ -4,19 +4,19 @@ A client-side TV and OTT app for desktop browsers, Android TV, Google TV, and LG
 
 ## Screenshots
 
-Captured on Fire TV with the English interface and live Rodnoe.TV listings. Movie and TV series titles and artwork are generic examples.
+Captured on Fire TV with the English interface. Channels, programme schedules, and on-demand titles and artwork use fictional examples.
 
 **Home**
 
-![Rodnoe TV home with a featured movie and a row of live channels](docs/screenshots/home.png)
+![Rodnoe TV home with a featured movie and a row of sample channels](docs/screenshots/home.png)
 
 **Live TV**
 
-![Live TV channel grid with station logos and current programmes](docs/screenshots/live-tv.png)
+![Live TV grid with fictional channel names, artwork and programmes](docs/screenshots/live-tv.png)
 
 **TV Guide**
 
-![TV programme schedule with channel rows and a current-time marker](docs/screenshots/tv-guide.png)
+![Sample programme schedule with channel rows and a current-time marker](docs/screenshots/tv-guide.png)
 
 **Movies**
 
