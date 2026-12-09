@@ -464,8 +464,31 @@ test("fixture empty, network and protected states", async ({ page }) => {
   await page.getByRole("button", { name: "Watch Studio 6" }).click();
   await expect(page.getByLabel("Parental PIN")).toBeFocused();
   await page.getByLabel("Parental PIN").fill("1234");
-  await page.getByRole("button", { name: "Unlock" }).click();
+  await page.getByRole("button", { name: "Unlock once" }).click();
   await waitForVideo(page);
+});
+
+test("the browser reuses a timed PIN until the app reloads", async ({
+  page,
+}) => {
+  await page.goto("/");
+  const watch = page.getByRole("button", { name: "Watch Studio 6" });
+  const input = page.getByLabel("Parental PIN");
+  const unlocked = page
+    .getByRole("status")
+    .filter({ hasText: /^PIN unlocked$/ });
+  await watch.click();
+  await input.fill("1234");
+  await page.getByRole("button", { name: "Unlock for 3 hours" }).click();
+  await expect(unlocked).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(unlocked).toBeVisible();
+  await watch.click();
+  await waitForVideo(page);
+  await page.reload();
+  await watch.click();
+  await expect(input).toBeFocused();
+  await expect(unlocked).toHaveCount(0);
 });
 
 test("movie genres and ordering survive a details visit", async ({ page }) => {

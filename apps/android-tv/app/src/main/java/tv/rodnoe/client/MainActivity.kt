@@ -265,7 +265,7 @@ class MainActivity : ComponentActivity() {
                 val pin = fields.opt("pin")
                 require(!username.isNullOrBlank() && username.length <= 128)
                 require(pin == JSONObject.NULL || (pin is String && pin.length in 1..32))
-                rememberPin(username, pin as? String)
+                rememberPin(username, pin as? String, fields.optLong("pinExpiresAt"))
                 true
             }
             "clearSavedAccess" -> if (id >= 0) accessRequest(id, proxy) { clear(); true }

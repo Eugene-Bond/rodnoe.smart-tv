@@ -21,12 +21,26 @@ internal class SavedAccessStore(context: Context) {
         const val KEY_ALIAS = "rodnoe_saved_access"
         const val SEALED = "sealed"
         const val CIPHER = "AES/GCM/NoPadding"
+        const val PIN_DURATION_MS = 3 * 60 * 60 * 1000L
     }
 
     private val preferences = context.getSharedPreferences("rodnoe_saved_access", Context.MODE_PRIVATE)
     private val keys = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 
     fun read(): JSONObject? {
+        val record = readRecord() ?: return null
+        if (record.has("pin") || record.has("pinExpiresAt")) {
+            val pin = record.opt("pin") as? String
+            if (pin.isNullOrEmpty() || !validExpiry(record.optLong("pinExpiresAt"))) {
+                record.remove("pin")
+                record.remove("pinExpiresAt")
+                write(record)
+            }
+        }
+        return record
+    }
+
+    private fun readRecord(): JSONObject? {
         val sealed = preferences.getString(SEALED, null) ?: return null
         val key = keys.getKey(KEY_ALIAS, null) as? SecretKey ?: return discard()
         val parts = sealed.split('.', limit = 2)
@@ -54,15 +68,24 @@ internal class SavedAccessStore(context: Context) {
     }
 
     fun rememberAccount(username: String, password: String): JSONObject {
-        val previous = read()
-        val pin = previous?.takeIf { it.optString("username") == username }?.opt("pin") as? String
-        write(JSONObject().put("username", username).put("password", password).put("pin", pin))
-        return JSONObject().put("pin", pin)
+        val record = read()?.takeIf { it.optString("username") == username }
+            ?: JSONObject().put("username", username)
+        write(record.put("password", password))
+        return JSONObject().put("pin", record.opt("pin")).put("pinExpiresAt", record.opt("pinExpiresAt"))
     }
 
-    fun rememberPin(username: String, pin: String?) {
+    fun rememberPin(username: String, pin: String?, expiresAt: Long) {
         val record = read()?.takeIf { it.optString("username") == username } ?: return
-        if (record.opt("pin") != pin) write(record.put("pin", pin))
+        val expiry = if (pin != null && validExpiry(expiresAt)) expiresAt else null
+        val activePin = pin.takeIf { expiry != null }
+        if (record.opt("pin") != activePin || record.opt("pinExpiresAt") != expiry) {
+            write(record.put("pin", activePin).put("pinExpiresAt", expiry))
+        }
+    }
+
+    private fun validExpiry(expiresAt: Long): Boolean {
+        val now = System.currentTimeMillis()
+        return expiresAt > now && expiresAt <= now + PIN_DURATION_MS
     }
 
     fun clear() {

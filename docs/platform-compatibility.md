@@ -8,7 +8,7 @@
 
 The Rodnoe.TV endpoint allowed the local browser test origin through CORS and accepted an authenticated sign-in. Packaged TV origins still need verification.
 
-Android and Fire TV restore the most recent successful sign-in on launch and reuse a saved parental PIN when the provider requests it. If the PIN changes, the app asks for the new one. Sign-out removes both from the device.
+Android and Fire TV restore the most recent successful sign-in on launch. In all builds, choose **Unlock for 3 hours** after entering your parental PIN to reuse it when the provider requests it. This choice is offered by default. **Unlock once** authorizes the current playback. **Forget PIN** in Settings ends a timed unlock immediately, and the app also clears it if the provider rejects the saved PIN. Android and Fire TV retain an unexpired timed unlock across launches. Browser and LG retain it while the app stays open. Sign-out removes the saved sign-in and PIN. The flow is covered in browser tests with a simulated native bridge. Physical TV verification is pending.
 
 The Android player requests that the screen stay on during active video playback. Pausing, closing the player, or leaving the app releases that request. See [Amazon’s requirements for multimedia apps](https://developer.amazon.com/docs/fire-tv/multimedia-app-requirements).
 

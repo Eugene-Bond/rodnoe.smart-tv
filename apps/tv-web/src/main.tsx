@@ -46,19 +46,24 @@ import {
   FocusInput,
   FocusScope,
   focusElement,
+  PinUnlocked,
   Status,
 } from "./components";
 import "./i18n";
 import {
   androidAccess,
   androidTransport,
-  createPinMemory,
   isAndroidNative,
   isFireTvBuild,
   isFireTvNative,
   setNativeBackHandling,
-  type PinMemory,
 } from "./native";
+import {
+  createPinMemory,
+  usePinStatus,
+  type PinMemory,
+  type PinStatus,
+} from "./pin-memory";
 import { Details, PlayerScreen } from "./player";
 import {
   Archive,
@@ -187,7 +192,7 @@ function Sidebar({ section }: { section: Section }) {
   );
 }
 
-type Access = { account: Account; pins?: PinMemory; saveFailed?: boolean };
+type Access = { account: Account; pins: PinMemory; saveFailed?: boolean };
 
 function Login({
   expired,
@@ -214,7 +219,7 @@ function Login({
       }
       try {
         const account = await provider.login(saved);
-        onLogin({ account, pins: createPinMemory(saved.username, saved.pin) });
+        onLogin({ account, pins: createPinMemory(saved.username, saved) });
       } catch (failure) {
         if (
           failure instanceof ProviderError &&
@@ -252,14 +257,14 @@ function Login({
       return;
     }
     if (!rememberAccess) {
-      onLogin({ account });
+      onLogin({ account, pins: createPinMemory() });
       return;
     }
     try {
-      const { pin } = await androidAccess.saveAccount(credentials);
-      onLogin({ account, pins: createPinMemory(credentials.username, pin) });
+      const saved = await androidAccess.saveAccount(credentials);
+      onLogin({ account, pins: createPinMemory(credentials.username, saved) });
     } catch {
-      onLogin({ account, saveFailed: true });
+      onLogin({ account, pins: createPinMemory(), saveFailed: true });
     }
   };
   const submit = (event: FormEvent) => {
@@ -346,7 +351,8 @@ function Login({
 function renderSection(
   section: Section,
   provider: Provider,
-  account: Account,
+  { account, pins }: Access,
+  pinStatus: PinStatus,
   logout: () => Promise<void>,
 ) {
   switch (section) {
@@ -390,16 +396,25 @@ function renderSection(
     case "search":
       return <Search provider={provider} />;
     case "settings":
-      return <Settings provider={provider} account={account} logout={logout} />;
+      return (
+        <Settings
+          provider={provider}
+          account={account}
+          pins={pins}
+          pinStatus={pinStatus}
+          logout={logout}
+        />
+      );
   }
 }
 
 function App() {
   const { t } = useTranslation();
   const client = useQueryClient();
-  const [access, setAccess] = useState<Access | undefined>(
-    demo ? { account: DEMO_ACCOUNT } : undefined,
+  const [access, setAccess] = useState<Access | undefined>(() =>
+    demo ? { account: DEMO_ACCOUNT, pins: createPinMemory() } : undefined,
   );
+  const pinStatus = usePinStatus(access?.pins);
   const account = access?.account;
   const sectionScroll = useRef<HTMLElement>(null);
   const [expired, setExpired] = useState(false);
@@ -515,20 +530,25 @@ function App() {
         <p role="alert">{t("fireTvWebViewUnavailable")}</p>
       </main>
     );
-  if (!account) return <Login expired={expired} onLogin={signedIn} />;
+  if (!access) return <Login expired={expired} onLogin={signedIn} />;
   return (
     <>
       <FocusScope.Provider value={!overlay}>
         <div className={styles.shell} inert={Boolean(overlay)}>
           <AmbientBackdrop />
           <Sidebar section={section} />
+          {pinStatus.expiresAt && (
+            <div className={styles.pinIndicator}>
+              <PinUnlocked />
+            </div>
+          )}
           <main
             ref={sectionScroll}
             className={styles.main}
             data-focus-scroll="section"
           >
             {access.saveFailed && <Status error text={t("error_saveSignIn")} />}
-            {renderSection(section, provider, account, logout)}
+            {renderSection(section, provider, access, pinStatus, logout)}
           </main>
         </div>
       </FocusScope.Provider>
@@ -549,6 +569,7 @@ function App() {
               playback={overlay.playback}
               provider={provider}
               pins={access.pins}
+              pinStatus={pinStatus}
             />
           )}
         </div>

@@ -91,12 +91,15 @@ function send(
 export const androidTransport: Transport = (command, fields, signal) =>
   send("provider", { command, fields }, signal);
 
-type SavedAccess = Credentials & { pin?: string };
+export type SavedPin = { pin?: string; pinExpiresAt?: number };
+type SavedAccess = Credentials & SavedPin;
 
 export const androidAccess = {
   read: () => send("readSavedAccess", {}) as Promise<SavedAccess | null>,
   saveAccount: (credentials: Credentials) =>
-    send("saveAccount", credentials) as Promise<{ pin?: string }>,
+    send("saveAccount", credentials) as Promise<SavedPin>,
+  savePin: (username: string, saved?: Required<SavedPin>) =>
+    send("savePin", { username, pin: null, ...saved }),
   clear: () => send("clearSavedAccess", {}),
 };
 
@@ -116,25 +119,6 @@ export const fireTvHttpApproval = {
   save: (approved: boolean) =>
     send("setHttpVodApproval", { approved }) as Promise<boolean>,
 };
-
-export type PinMemory = {
-  read(): string | undefined;
-  update(pin: string | undefined): void;
-};
-
-export function createPinMemory(username: string, initial?: string): PinMemory {
-  let saved = initial;
-  return {
-    read: () => saved,
-    update(pin) {
-      if (pin === saved) return;
-      saved = pin;
-      void send("savePin", { username, pin: pin ?? null }).catch(
-        () => undefined,
-      );
-    },
-  };
-}
 
 export const androidPlayer = {
   start: (

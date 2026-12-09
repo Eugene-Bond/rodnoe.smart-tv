@@ -1,6 +1,11 @@
 import { expect, test } from "@playwright/test";
 
-type Saved = { username: string; password: string; pin?: string };
+type Saved = {
+  username: string;
+  password: string;
+  pin?: string;
+  pinExpiresAt?: number;
+};
 type Message = {
   id: number;
   method: string;
@@ -8,9 +13,11 @@ type Message = {
 };
 type Reply = { id: number; result?: unknown; error?: string };
 
-test("Android restores sign-in and the validated parental PIN until sign-out", async ({
+test("Android remembers a validated PIN only after a timed unlock", async ({
   page,
 }) => {
+  const duration = 3 * 60 * 60 * 1000;
+  await page.clock.install();
   const credentials = {
     username: "fixture-account",
     password: "fixture-password",
@@ -28,12 +35,19 @@ test("Android restores sign-in and the validated parental PIN until sign-out", a
         return reply(saved);
       case "saveAccount":
         expect(fields).toEqual(credentials);
-        saved = { ...credentials, pin: saved?.pin };
-        return reply({ pin: saved.pin });
+        saved = { ...credentials };
+        return reply({});
       case "savePin":
         expect(fields.username).toBe(credentials.username);
         expect(saved).toBeTruthy();
-        if (saved) saved.pin = (fields.pin as string | null) ?? undefined;
+        saved =
+          fields.pin === null
+            ? { ...credentials }
+            : {
+                ...credentials,
+                pin: fields.pin as string,
+                pinExpiresAt: fields.pinExpiresAt as number,
+              };
         return reply(true);
       case "clearSavedAccess":
         saved = null;
@@ -95,20 +109,48 @@ test("Android restores sign-in and the validated parental PIN until sign-out", a
   await page.getByRole("button", { name: "Sign in" }).click();
   const watch = page.getByRole("button", { name: "Watch now" });
   const input = page.getByLabel("Parental PIN");
-  const unlock = async (pin: string) => {
+  const timed = page.getByRole("button", { name: "Unlock for 3 hours" });
+  const once = page.getByRole("button", { name: "Unlock once" });
+  const unlocked = page
+    .getByRole("status")
+    .filter({ hasText: /^PIN unlocked$/ });
+  const settings = page.getByRole("button", { name: "Settings" });
+  const unlockTimed = async (pin: string) => {
     await input.fill(pin);
-    await page.getByRole("button", { name: "Unlock" }).click();
+    await timed.click();
   };
   await watch.click();
-  await unlock("6543");
+  await unlockTimed("6543");
   await expect(page.getByRole("alert")).toHaveText(
     "Enter the correct parental PIN.",
   );
-  expect(saved).toMatchObject(credentials);
-  expect(saved).not.toHaveProperty("pin", "6543");
-  await unlock(correctPin);
+  expect(saved).toEqual(credentials);
+
+  await input.fill(correctPin);
+  await input.press("ArrowDown");
+  await expect(once).toBeFocused();
+  await page.keyboard.press("Enter");
   await expect.poll(() => plays).toBe(1);
-  expect(saved).toEqual({ ...credentials, pin: correctPin });
+  expect(saved).toEqual(credentials);
+  await expect(unlocked).toHaveCount(0);
+
+  await page.keyboard.press("Escape");
+  await watch.click();
+  await expect(input).toBeFocused();
+  const before = await page.evaluate(() => Date.now());
+  await input.fill(correctPin);
+  await input.press("ArrowDown");
+  await expect(once).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(timed).toBeFocused();
+  await page.keyboard.press("Enter");
+  await expect.poll(() => plays).toBe(2);
+  await expect(unlocked).toBeVisible();
+  const after = await page.evaluate(() => Date.now());
+  expect(saved).toMatchObject({ ...credentials, pin: correctPin });
+  const expiry = (saved as Saved | null)?.pinExpiresAt ?? 0;
+  expect(expiry).toBeGreaterThanOrEqual(before + duration);
+  expect(expiry).toBeLessThanOrEqual(after + duration);
 
   transientFailure = true;
   await page.reload();
@@ -116,27 +158,71 @@ test("Android restores sign-in and the validated parental PIN until sign-out", a
   await expect(retry).toBeFocused();
   transientFailure = false;
   await retry.click();
+  await expect(unlocked).toBeVisible();
   await watch.click();
-  await expect.poll(() => plays).toBe(2);
+  await expect.poll(() => plays).toBe(3);
   expect(protectedRequests.slice(-2)).toEqual([undefined, correctPin]);
   await expect(input).toHaveCount(0);
+  expect(saved).toMatchObject({ pinExpiresAt: expiry });
+
+  await page.clock.fastForward(duration);
+  await expect(unlocked).toHaveCount(0);
+  await expect.poll(() => saved).toEqual(credentials);
+  expect(plays).toBe(3);
+  await page.keyboard.press("Escape");
+  await watch.click();
+  await expect(input).toBeFocused();
+  await unlockTimed(correctPin);
+  await expect.poll(() => plays).toBe(4);
+  await page.keyboard.press("Escape");
+  await settings.click();
+  const forget = page.getByRole("button", { name: "Forget PIN" });
+  await forget.focus();
+  await page.keyboard.press("Enter");
+  await expect(forget).toBeFocused();
+  await expect(page.getByText("PIN locked", { exact: true })).toBeVisible();
+  await expect(unlocked).toHaveCount(0);
+  await expect.poll(() => saved).toEqual(credentials);
+
+  // An upgraded app may encounter a record that predates timed unlocks.
+  saved = { ...credentials, pin: correctPin };
+  await page.reload();
+  await watch.click();
+  await expect(input).toBeFocused();
+  expect(protectedRequests.slice(-1)).toEqual([undefined]);
+  await unlockTimed(correctPin);
+  await expect.poll(() => plays).toBe(5);
 
   correctPin = "1357";
   await page.reload();
   await watch.click();
   await expect(input).toBeFocused();
-  await expect.poll(() => saved).toEqual({ ...credentials, pin: undefined });
-  await unlock(correctPin);
-  await expect.poll(() => plays).toBe(3);
-  expect(saved).toEqual({ ...credentials, pin: correctPin });
+  await expect.poll(() => saved).toEqual(credentials);
+  await unlockTimed(correctPin);
+  await expect.poll(() => plays).toBe(6);
+  expect(saved).toMatchObject({ ...credentials, pin: correctPin });
   const browserStorage = await page.evaluate(() =>
     JSON.stringify([localStorage, sessionStorage]),
   );
   expect(browserStorage).not.toContain(credentials.username);
   expect(browserStorage).not.toContain(credentials.password);
+  expect(browserStorage).not.toContain(correctPin);
 
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: "Settings" }).click();
+  await settings.click();
+  const offer = page.getByRole("button", { name: "Offer 3-hour unlock" });
+  await expect(offer).toHaveAttribute("aria-pressed", "true");
+  await offer.click();
+  await expect(offer).toHaveAttribute("aria-pressed", "false");
+  await expect(unlocked).toHaveCount(0);
+  await expect.poll(() => saved).toEqual(credentials);
+  await page.reload();
+  await watch.click();
+  await expect(input).toBeFocused();
+  await expect(timed).toHaveCount(0);
+  await expect(once).toBeVisible();
+  await page.keyboard.press("Escape");
+  await settings.click();
   await page.evaluate(() => window.dispatchEvent(new Event("offline")));
   await page.getByRole("button", { name: "Sign out" }).click();
   await expect(page.getByLabel("Username")).toBeFocused();

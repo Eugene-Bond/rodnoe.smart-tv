@@ -6,7 +6,14 @@ import {
   setFocus,
   useFocusable,
 } from "@noriginmedia/norigin-spatial-navigation";
-import { CircleAlert, Inbox, LockKeyhole, Play, RotateCw } from "lucide-react";
+import {
+  CircleAlert,
+  Inbox,
+  LockKeyhole,
+  LockKeyholeOpen,
+  Play,
+  RotateCw,
+} from "lucide-react";
 import {
   createContext,
   useContext,
@@ -50,6 +57,16 @@ function revealFocus(element: HTMLElement) {
 
 export function cx(...names: (string | false | undefined)[]) {
   return names.filter(Boolean).join(" ");
+}
+
+export function PinUnlocked() {
+  const { t } = useTranslation();
+  return (
+    <span className={styles.pinUnlocked} role="status">
+      <LockKeyholeOpen size={14} aria-hidden="true" />
+      {t("pinUnlocked")}
+    </span>
+  );
 }
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
@@ -165,8 +182,12 @@ export function ChipGroup({
 
 export function FocusInput({
   focusId,
+  onDown,
   ...props
-}: InputHTMLAttributes<HTMLInputElement> & { focusId: string }) {
+}: InputHTMLAttributes<HTMLInputElement> & {
+  focusId: string;
+  onDown?: () => void;
+}) {
   const enabled = useContext(FocusScope);
   const { ref, focusSelf } = useFocusable<object, HTMLInputElement>({
     focusKey: focusId,
@@ -185,6 +206,11 @@ export function FocusInput({
         if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
         if (props.type === "date") return;
         event.preventDefault();
+        if (event.key === "ArrowDown" && onDown) {
+          event.stopPropagation();
+          onDown();
+          return;
+        }
         resume();
         navigateByDirection(event.key === "ArrowUp" ? "up" : "down", {});
       }}

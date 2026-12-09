@@ -42,6 +42,7 @@ import {
   cx,
   FocusInput,
   focusElement,
+  PinUnlocked,
   ProgressBar,
   Spinner,
   Status,
@@ -52,8 +53,8 @@ import {
   fireTvHttpApproval,
   isAndroidNative,
   isFireTvNative,
-  type PinMemory,
 } from "./native";
+import type { PinMemory, PinStatus } from "./pin-memory";
 import { Catalogue, channelsKey, favoritesKey, MetaPills } from "./screens";
 import { livePlayback, useApp, type Playback } from "./state";
 import {
@@ -597,14 +598,17 @@ export function PlayerScreen({
   playback,
   provider,
   pins,
+  pinStatus,
 }: {
   playback: Playback;
   provider: Provider;
-  pins?: PinMemory;
+  pins: PinMemory;
+  pinStatus: PinStatus;
 }) {
   const { t } = useTranslation();
   const [pin, setPin] = useState("");
-  const [submitted, setSubmitted] = useState("");
+  const pendingPin = useRef<{ pin: string; remember: boolean }>(undefined);
+  const playbackPin = useRef<string>(undefined);
   const [retry, setRetry] = useState(0);
   const [current, setCurrent] = useState(playback);
   const [archivePosition, setArchivePosition] = useState<ArchivePosition>(
@@ -612,15 +616,15 @@ export function PlayerScreen({
   );
   const useArchiveStart = isFireTvNative && current.request.kind === "archive";
   const archiveOffset = useArchiveStart ? archivePosition.offset : 0;
-  const requestKey = `${playbackKey(current.request)}:${retry}:${Boolean(submitted)}:${archiveOffset}`;
-  const [resolved, setResolved] = useState<{
-    key: string;
+  const requestKey = `${playbackKey(current.request)}:${retry}:${archiveOffset}`;
+  type Resolution = {
     stream?: Stream;
     error?: unknown;
-  }>();
-  const result: { stream?: Stream; error?: unknown } =
-    resolved?.key === requestKey ? resolved : {};
-  const setResult = (value: { stream?: Stream; error?: unknown }) =>
+    pinRejected?: boolean;
+  };
+  const [resolved, setResolved] = useState<Resolution & { key: string }>();
+  const result: Resolution = resolved?.key === requestKey ? resolved : {};
+  const setResult = (value: Resolution) =>
     setResolved({ key: requestKey, ...value });
   const queryClient = useQueryClient();
   const approval = useQuery({
@@ -678,30 +682,45 @@ export function PlayerScreen({
     const isParental = (error: unknown) =>
       error instanceof ProviderError && error.code === "parental";
     const resolve = async () => {
-      let attemptedPin = submitted || undefined;
+      const submission = pendingPin.current;
+      const explicitPin = submission?.pin ?? playbackPin.current;
+      let remembered: ReturnType<PinMemory["read"]>;
       try {
-        const stream = await resolveStream(attemptedPin).catch(
+        const stream = await resolveStream(explicitPin).catch(
           (error: unknown) => {
-            if (controller.signal.aborted || attemptedPin || !isParental(error))
+            if (controller.signal.aborted || explicitPin || !isParental(error))
               throw error;
-            attemptedPin = pins?.read();
-            if (!attemptedPin) throw error;
-            return resolveStream(attemptedPin);
+            remembered = pins.read();
+            if (!remembered) throw error;
+            return resolveStream(remembered.pin);
           },
         );
         if (controller.signal.aborted) return;
-        if (attemptedPin) pins?.update(attemptedPin);
+        if (submission) {
+          pendingPin.current = undefined;
+          // A one-time unlock can resolve the same playback again after a seek or retry.
+          playbackPin.current =
+            submission.remember && pins.remember(submission.pin)
+              ? undefined
+              : submission.pin;
+        }
         setResolved({ key: requestKey, stream });
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (attemptedPin && isParental(error) && attemptedPin === pins?.read())
-          pins?.update(undefined);
-        setResolved({ key: requestKey, error });
+        const pinRejected =
+          isParental(error) && Boolean(explicitPin || remembered);
+        if (pinRejected) {
+          pendingPin.current = undefined;
+          playbackPin.current = undefined;
+          if (remembered && pins.read() === remembered)
+            void pins.forget().catch(() => undefined);
+        }
+        setResolved({ key: requestKey, error, pinRejected });
       }
     };
     void resolve();
     return () => controller.abort();
-  }, [current, submitted, requestKey, provider, archiveOffset, pins]);
+  }, [current, requestKey, provider, archiveOffset, pins]);
 
   useEffect(() => {
     if (!useArchiveStart || current.request.kind !== "archive") return;
@@ -734,7 +753,8 @@ export function PlayerScreen({
   }, [useArchiveStart, archiveOffset, current]);
 
   const changePlayback = (next: Playback) => {
-    setSubmitted("");
+    pendingPin.current = undefined;
+    playbackPin.current = undefined;
     setPin("");
     setCurrent(next);
   };
@@ -810,9 +830,9 @@ export function PlayerScreen({
     result.error instanceof ProviderError && result.error.code === "confirm"
       ? result.error.confirmationId
       : undefined;
-  const submitPin = (event: FormEvent) => {
-    event.preventDefault();
-    setSubmitted(pin);
+  const submitPin = (remember: boolean) => {
+    if (!pin) return;
+    pendingPin.current = { pin, remember };
     setRetry((count) => count + 1);
     setPin("");
   };
@@ -900,6 +920,7 @@ export function PlayerScreen({
             </p>
           ) : null}
         </div>
+        {pinStatus.expiresAt && <PinUnlocked />}
         {archiveChannel && (
           <Action
             focusId="player-return-live"
@@ -986,7 +1007,13 @@ export function PlayerScreen({
       {!result.stream && (
         <div className={styles.playerStatus}>
           {parental ? (
-            <form onSubmit={submitPin} className={styles.modal}>
+            <form
+              onSubmit={(event: FormEvent) => {
+                event.preventDefault();
+                submitPin(false);
+              }}
+              className={styles.modal}
+            >
               <span className={styles.modalIcon}>
                 <LockKeyhole size={22} />
               </span>
@@ -1000,18 +1027,37 @@ export function PlayerScreen({
                   autoComplete="off"
                   value={pin}
                   onChange={(event) => setPin(event.target.value)}
+                  onDown={pin ? () => focusElement("pin-submit") : undefined}
                   maxLength={32}
                 />
               </label>
-              {submitted && <Status error text={t("error_parental")} />}
+              {result.pinRejected && (
+                <Status error text={t("error_parental")} />
+              )}
               <Action
                 focusId="pin-submit"
                 type="submit"
                 tone="primary"
                 disabled={!pin}
+                onUp={() => focusElement("pin-input")}
+                onDown={
+                  pinStatus.enabled
+                    ? () => focusElement("pin-submit-remember")
+                    : undefined
+                }
               >
-                {t("unlock")}
+                {t("unlockOnce")}
               </Action>
+              {pinStatus.enabled && (
+                <Action
+                  focusId="pin-submit-remember"
+                  disabled={!pin}
+                  onUp={() => focusElement("pin-submit")}
+                  onClick={() => submitPin(true)}
+                >
+                  {t("unlockForThreeHours")}
+                </Action>
+              )}
             </form>
           ) : confirmation && provider.confirm ? (
             <div className={styles.modal}>

@@ -51,6 +51,7 @@ import {
   useMinuteClock,
 } from "./components";
 import { fireTvHttpApproval, fireTvScreen, isFireTvNative } from "./native";
+import type { PinMemory, PinStatus } from "./pin-memory";
 import { setSkin, skins, useSkin } from "./skin";
 import { livePlayback, useApp, type Section } from "./state";
 import styles from "./tv.module.css";
@@ -1275,10 +1276,14 @@ function Appearance() {
 export function Settings({
   provider,
   account,
+  pins,
+  pinStatus,
   logout,
 }: {
   provider: Provider;
   account: Account;
+  pins: PinMemory;
+  pinStatus: PinStatus;
   logout: () => Promise<void>;
 }) {
   const { t, i18n } = useTranslation();
@@ -1293,6 +1298,11 @@ export function Settings({
     onSuccess: () => queryClient.invalidateQueries({ queryKey: ["settings"] }),
   });
   const signOut = useMutation({ mutationFn: logout, networkMode: "always" });
+  const updatePin = useMutation({
+    mutationFn: (enabled?: boolean) =>
+      enabled === undefined ? pins.forget() : pins.setEnabled(enabled),
+    networkMode: "always",
+  });
   return (
     <div className={cx(styles.page, styles.settings)}>
       <div className={styles.pageHead}>
@@ -1346,6 +1356,40 @@ export function Settings({
           <HttpPlaybackSettings />
         </>
       )}
+      <section className={styles.settingsSection}>
+        <h2>{t("parental")}</h2>
+        <p>{t("pinMemoryText")}</p>
+        <div className={styles.actions}>
+          <Chip
+            focusId="remember-pin"
+            selected={pinStatus.enabled}
+            aria-disabled={updatePin.isPending}
+            onClick={() => {
+              if (!updatePin.isPending) updatePin.mutate(!pinStatus.enabled);
+            }}
+          >
+            {pinStatus.enabled && <Check size={16} />}
+            {t("rememberPin")}
+          </Chip>
+          <Action
+            focusId="forget-pin"
+            aria-disabled={updatePin.isPending}
+            onClick={() => {
+              if (!updatePin.isPending) updatePin.mutate(undefined);
+            }}
+          >
+            {t("forgetPin")}
+          </Action>
+        </div>
+        <div className={cx(styles.settingsRow, styles.muted)}>
+          {pinStatus.expiresAt
+            ? t("pinUnlockedUntil", {
+                time: formatTime(pinStatus.expiresAt, i18n.language),
+              })
+            : t("pinLocked")}
+        </div>
+        {updatePin.error && <Status error text={t("pinClearError")} />}
+      </section>
       <section className={styles.settingsSection}>
         <h2>{t("account")}</h2>
         <div className={styles.settingsRow}>

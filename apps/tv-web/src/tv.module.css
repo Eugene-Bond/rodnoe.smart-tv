@@ -15,6 +15,29 @@
 .shell[inert] {
   visibility: hidden;
 }
+.pinIndicator {
+  position: absolute;
+  top: 0.6rem;
+  right: var(--gutter);
+  z-index: 3;
+  pointer-events: none;
+}
+.pinUnlocked {
+  display: inline-flex;
+  align-items: center;
+  padding: 0.25rem 0.7rem;
+  border: 1px solid rgba(152, 238, 198, 0.36);
+  border-radius: 2rem;
+  background: #122a20;
+  color: #b6f4d6;
+  font-size: 0.8rem;
+  font-weight: 650;
+  white-space: nowrap;
+}
+.pinUnlocked svg {
+  flex: none;
+  margin-right: 0.4rem;
+}
 .main,
 .overlay {
   overflow-x: hidden;
