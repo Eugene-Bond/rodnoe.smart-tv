@@ -8,6 +8,7 @@ import android.util.Base64
 import org.json.JSONException
 import org.json.JSONObject
 import java.security.KeyStore
+import java.security.MessageDigest
 import javax.crypto.AEADBadTagException
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -22,23 +23,46 @@ internal class SavedAccessStore(context: Context) {
         const val SEALED = "sealed"
         const val CIPHER = "AES/GCM/NoPadding"
         const val PIN_DURATION_MS = 3 * 60 * 60 * 1000L
+        val LOGIN_DIGEST = Regex("[a-f0-9]{32}")
     }
 
     private val preferences = context.getSharedPreferences("rodnoe_saved_access", Context.MODE_PRIVATE)
     private val keys = KeyStore.getInstance(KEYSTORE).apply { load(null) }
 
-    fun read(): JSONObject? {
+    fun accessDetails(): JSONObject? {
+        val record = read() ?: return null
+        return pinDetails(record).put("username", record.optString("username"))
+    }
+
+    fun loginDigest(username: String): String? =
+        read()?.takeIf { it.optString("username") == username }?.getString("loginDigest")
+
+    private fun read(): JSONObject? {
         val record = readRecord() ?: return null
+        val username = record.optString("username")
+        if (username.isBlank()) return discard()
+        val hadPassword = record.has("password")
+        val password = record.remove("password") as? String
+        if (!record.has("loginDigest") && !password.isNullOrEmpty()) {
+            // Migrate the old encrypted record using the provider's UTF-8 login transformation.
+            record.put("loginDigest", md5(md5(username) + md5(password)))
+        }
+        if (!LOGIN_DIGEST.matches(record.optString("loginDigest"))) return discard()
+        var changed = hadPassword
         if (record.has("pin") || record.has("pinExpiresAt")) {
             val pin = record.opt("pin") as? String
             if (pin.isNullOrEmpty() || !validExpiry(record.optLong("pinExpiresAt"))) {
                 record.remove("pin")
                 record.remove("pinExpiresAt")
-                write(record)
+                changed = true
             }
         }
+        if (changed) write(record)
         return record
     }
+
+    private fun md5(value: String): String =
+        MessageDigest.getInstance("MD5").digest(value.toByteArray(Charsets.UTF_8)).toHexString()
 
     private fun readRecord(): JSONObject? {
         val sealed = preferences.getString(SEALED, null) ?: return null
@@ -67,12 +91,16 @@ internal class SavedAccessStore(context: Context) {
         }
     }
 
-    fun rememberAccount(username: String, password: String): JSONObject {
+    fun rememberAccount(username: String, loginDigest: String): JSONObject {
+        require(LOGIN_DIGEST.matches(loginDigest))
         val record = read()?.takeIf { it.optString("username") == username }
             ?: JSONObject().put("username", username)
-        write(record.put("password", password))
-        return JSONObject().put("pin", record.opt("pin")).put("pinExpiresAt", record.opt("pinExpiresAt"))
+        write(record.put("loginDigest", loginDigest))
+        return pinDetails(record)
     }
+
+    private fun pinDetails(record: JSONObject): JSONObject =
+        JSONObject().put("pin", record.opt("pin")).put("pinExpiresAt", record.opt("pinExpiresAt"))
 
     fun rememberPin(username: String, pin: String?, expiresAt: Long) {
         val record = read()?.takeIf { it.optString("username") == username } ?: return

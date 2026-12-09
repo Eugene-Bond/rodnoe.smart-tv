@@ -253,12 +253,12 @@ class MainActivity : ComponentActivity() {
         when (request.optString("method")) {
             "backState" -> { handlesBack = fields.optBoolean("enabled"); if (id >= 0) respond(proxy, id, true) }
             "provider" -> if (id >= 0) requestProvider(id, fields, proxy)
-            "readSavedAccess" -> if (id >= 0) accessRequest(id, proxy) { read() ?: JSONObject.NULL }
+            "readSavedAccess" -> if (id >= 0) accessRequest(id, proxy) { accessDetails() ?: JSONObject.NULL }
             "saveAccount" -> if (id >= 0) accessRequest(id, proxy) {
                 val username = fields.opt("username") as? String
-                val password = fields.opt("password") as? String
-                require(!username.isNullOrBlank() && username.length <= 128 && !password.isNullOrEmpty() && password.length <= 256)
-                rememberAccount(username, password)
+                val loginDigest = fields.opt("loginDigest") as? String
+                require(!username.isNullOrBlank() && username.length <= 128 && loginDigest != null)
+                rememberAccount(username, loginDigest)
             }
             "savePin" -> if (id >= 0) accessRequest(id, proxy) {
                 val username = fields.opt("username") as? String
@@ -337,7 +337,34 @@ class MainActivity : ComponentActivity() {
             }
             form.add(key, value)
         }
-        val request = Request.Builder().url("$API_BASE$command").post(form.build()).build()
+        if (command == "login" && !fields.has("pass")) {
+            requestSavedLogin(id, fields.optString("login"), form, proxy)
+            return
+        }
+        enqueueProvider(id, command, form.build(), proxy)
+    }
+
+    private fun requestSavedLogin(id: Long, username: String, form: FormBody.Builder, proxy: JavaScriptReplyProxy) {
+        accessWorker.execute {
+            val stored = runCatching { savedAccess.loginDigest(username) }
+            runOnUiThread {
+                if (isDestroyed) return@runOnUiThread
+                val digest = stored.getOrNull()
+                when {
+                    stored.isFailure -> respond(proxy, id, error = "storage")
+                    digest == null -> respond(proxy, id, error = "credentials")
+                    else -> enqueueProvider(id, "login", form.add("pass", digest).build(), proxy)
+                }
+            }
+        }
+    }
+
+    private fun enqueueProvider(id: Long, command: String, form: FormBody, proxy: JavaScriptReplyProxy) {
+        if (calls.size >= 6) {
+            respond(proxy, id, error = "unsupported")
+            return
+        }
+        val request = Request.Builder().url("$API_BASE$command").post(form).build()
         val call = http.newCall(request)
         calls[id] = call
         call.enqueue(object : Callback {

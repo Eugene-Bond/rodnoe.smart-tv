@@ -252,9 +252,31 @@ function favorites(response: WireObject): string[] {
 export function createRodnoeProvider(
   transport: Transport = postTransport(),
   options: { allowLegacyVod?: boolean } = {},
-): Provider {
+): Provider & { loginSaved(username: string): ReturnType<Provider["login"]> } {
   const session = new SessionManager(boundedTransport(transport));
   let loginInFlight: ReturnType<Provider["login"]> | undefined;
+  const signIn = (username: string, start: () => Promise<string>) => {
+    if (loginInFlight) return loginInFlight;
+    const attempt = start()
+      .then(async () => {
+        const response = await session.call("get_account_info");
+        const account = object(response.account);
+        return {
+          id: md5(username),
+          displayName: string(account.name) ?? username,
+        };
+      })
+      .catch((error: unknown) => {
+        if (loginInFlight === attempt)
+          void session.logout().catch(() => undefined);
+        throw error;
+      })
+      .finally(() => {
+        if (loginInFlight === attempt) loginInFlight = undefined;
+      });
+    loginInFlight = attempt;
+    return attempt;
+  };
   return {
     id: "rodnoe",
     login(credentials) {
@@ -262,26 +284,13 @@ export function createRodnoeProvider(
       const username = credentials.username.trim();
       if (!username || !credentials.password)
         return Promise.reject(new ProviderError("credentials"));
-      const attempt = session
-        .start({ username, password: credentials.password })
-        .then(async () => {
-          const response = await session.call("get_account_info");
-          const account = object(response.account);
-          return {
-            id: md5(username),
-            displayName: string(account.name) ?? username,
-          };
-        })
-        .catch((error: unknown) => {
-          if (loginInFlight === attempt)
-            void session.logout().catch(() => undefined);
-          throw error;
-        })
-        .finally(() => {
-          if (loginInFlight === attempt) loginInFlight = undefined;
-        });
-      loginInFlight = attempt;
-      return attempt;
+      return signIn(username, () =>
+        session.start({ ...credentials, username }),
+      );
+    },
+    loginSaved(username) {
+      // The native transport adds the saved digest to the request.
+      return signIn(username, () => session.startSaved(username));
     },
     async validateSession(signal) {
       await session.call("noop", {}, signal);

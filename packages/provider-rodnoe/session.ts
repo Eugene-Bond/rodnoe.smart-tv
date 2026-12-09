@@ -55,11 +55,19 @@ export class SessionManager {
   constructor(private readonly request: Transport) {}
 
   start(credentials: Credentials): Promise<string> {
-    this.clear();
-    this.loginFields = {
+    return this.startLogin({
       login: credentials.username,
       pass: passwordDigest(credentials),
-    };
+    });
+  }
+
+  startSaved(username: string): Promise<string> {
+    return this.startLogin({ login: username });
+  }
+
+  private startLogin(fields: Parameters): Promise<string> {
+    this.clear();
+    this.loginFields = fields;
     return this.renew();
   }
 

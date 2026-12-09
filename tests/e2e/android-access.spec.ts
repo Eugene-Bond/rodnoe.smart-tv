@@ -1,8 +1,9 @@
+import { createHash } from "node:crypto";
 import { expect, test } from "@playwright/test";
 
 type Saved = {
   username: string;
-  password: string;
+  loginDigest: string;
   pin?: string;
   pinExpiresAt?: number;
 };
@@ -22,6 +23,11 @@ test("Android remembers a validated PIN only after a timed unlock", async ({
     username: "fixture-account",
     password: "fixture-password",
   };
+  const md5 = (value: string) => createHash("md5").update(value).digest("hex");
+  const savedAccount = {
+    username: credentials.username,
+    loginDigest: md5(md5(credentials.username) + md5(credentials.password)),
+  };
   let saved: Saved | null = null;
   let correctPin = "2468";
   let transientFailure = false;
@@ -32,19 +38,25 @@ test("Android remembers a validated PIN only after a timed unlock", async ({
     const reply = (result: unknown) => ({ id, result });
     switch (method) {
       case "readSavedAccess":
-        return reply(saved);
+        return reply(
+          saved && {
+            username: saved.username,
+            pin: saved.pin,
+            pinExpiresAt: saved.pinExpiresAt,
+          },
+        );
       case "saveAccount":
-        expect(fields).toEqual(credentials);
-        saved = { ...credentials };
+        expect(fields).toEqual(savedAccount);
+        saved = { ...savedAccount };
         return reply({});
       case "savePin":
         expect(fields.username).toBe(credentials.username);
         expect(saved).toBeTruthy();
         saved =
           fields.pin === null
-            ? { ...credentials }
+            ? { ...savedAccount }
             : {
-                ...credentials,
+                ...savedAccount,
                 pin: fields.pin as string,
                 pinExpiresAt: fields.pinExpiresAt as number,
               };
@@ -58,10 +70,15 @@ test("Android remembers a validated PIN only after a timed unlock", async ({
       case "provider":
         switch (fields.command) {
           case "login":
-            expect(fields.fields).toEqual({
-              login: credentials.username,
-              pass: expect.stringMatching(/^[a-f\d]{32}$/),
-            });
+            if (saved) {
+              expect(fields.fields).toEqual({ login: saved.username });
+              expect(saved.loginDigest).toBe(savedAccount.loginDigest);
+            } else {
+              expect(fields.fields).toEqual({
+                login: credentials.username,
+                pass: savedAccount.loginDigest,
+              });
+            }
             if (transientFailure) return { id, error: "network" };
             return reply({ sid: "fixture-session" });
           case "get_account_info":
@@ -124,14 +141,14 @@ test("Android remembers a validated PIN only after a timed unlock", async ({
   await expect(page.getByRole("alert")).toHaveText(
     "Enter the correct parental PIN.",
   );
-  expect(saved).toEqual(credentials);
+  expect(saved).toEqual(savedAccount);
 
   await input.fill(correctPin);
   await input.press("ArrowDown");
   await expect(once).toBeFocused();
   await page.keyboard.press("Enter");
   await expect.poll(() => plays).toBe(1);
-  expect(saved).toEqual(credentials);
+  expect(saved).toEqual(savedAccount);
   await expect(unlocked).toHaveCount(0);
 
   await page.keyboard.press("Escape");
@@ -147,7 +164,7 @@ test("Android remembers a validated PIN only after a timed unlock", async ({
   await expect.poll(() => plays).toBe(2);
   await expect(unlocked).toBeVisible();
   const after = await page.evaluate(() => Date.now());
-  expect(saved).toMatchObject({ ...credentials, pin: correctPin });
+  expect(saved).toMatchObject({ ...savedAccount, pin: correctPin });
   const expiry = (saved as Saved | null)?.pinExpiresAt ?? 0;
   expect(expiry).toBeGreaterThanOrEqual(before + duration);
   expect(expiry).toBeLessThanOrEqual(after + duration);
@@ -167,7 +184,7 @@ test("Android remembers a validated PIN only after a timed unlock", async ({
 
   await page.clock.fastForward(duration);
   await expect(unlocked).toHaveCount(0);
-  await expect.poll(() => saved).toEqual(credentials);
+  await expect.poll(() => saved).toEqual(savedAccount);
   expect(plays).toBe(3);
   await page.keyboard.press("Escape");
   await watch.click();
@@ -182,10 +199,10 @@ test("Android remembers a validated PIN only after a timed unlock", async ({
   await expect(forget).toBeFocused();
   await expect(page.getByText("PIN locked", { exact: true })).toBeVisible();
   await expect(unlocked).toHaveCount(0);
-  await expect.poll(() => saved).toEqual(credentials);
+  await expect.poll(() => saved).toEqual(savedAccount);
 
   // An upgraded app may encounter a record that predates timed unlocks.
-  saved = { ...credentials, pin: correctPin };
+  saved = { ...savedAccount, pin: correctPin };
   await page.reload();
   await watch.click();
   await expect(input).toBeFocused();
@@ -197,15 +214,16 @@ test("Android remembers a validated PIN only after a timed unlock", async ({
   await page.reload();
   await watch.click();
   await expect(input).toBeFocused();
-  await expect.poll(() => saved).toEqual(credentials);
+  await expect.poll(() => saved).toEqual(savedAccount);
   await unlockTimed(correctPin);
   await expect.poll(() => plays).toBe(6);
-  expect(saved).toMatchObject({ ...credentials, pin: correctPin });
+  expect(saved).toMatchObject({ ...savedAccount, pin: correctPin });
   const browserStorage = await page.evaluate(() =>
     JSON.stringify([localStorage, sessionStorage]),
   );
   expect(browserStorage).not.toContain(credentials.username);
   expect(browserStorage).not.toContain(credentials.password);
+  expect(browserStorage).not.toContain(savedAccount.loginDigest);
   expect(browserStorage).not.toContain(correctPin);
 
   await page.keyboard.press("Escape");
@@ -215,7 +233,7 @@ test("Android remembers a validated PIN only after a timed unlock", async ({
   await offer.click();
   await expect(offer).toHaveAttribute("aria-pressed", "false");
   await expect(unlocked).toHaveCount(0);
-  await expect.poll(() => saved).toEqual(credentials);
+  await expect.poll(() => saved).toEqual(savedAccount);
   await page.reload();
   await watch.click();
   await expect(input).toBeFocused();

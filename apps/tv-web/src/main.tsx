@@ -90,15 +90,19 @@ const rememberAccess = isAndroidNative && !demo;
 const scenarios = ["normal", "empty", "network", "expired", "large"];
 const scenario =
   new URLSearchParams(location.search).get("scenario") ?? "normal";
+const rodnoeProvider = createRodnoeProvider(
+  isAndroidNative ? androidTransport : undefined,
+  {
+    allowLegacyVod: isFireTvNative,
+  },
+);
 const provider = demo
   ? createMockProvider({
       scenario: scenarios.includes(scenario)
         ? (scenario as FixtureScenario)
         : "normal",
     })
-  : createRodnoeProvider(isAndroidNative ? androidTransport : undefined, {
-      allowLegacyVod: isFireTvNative,
-    });
+  : rodnoeProvider;
 const queryClient = new QueryClient({
   defaultOptions: { queries: { refetchOnWindowFocus: false, retry: false } },
 });
@@ -218,7 +222,7 @@ function Login({
         return;
       }
       try {
-        const account = await provider.login(saved);
+        const account = await rodnoeProvider.loginSaved(saved.username);
         onLogin({ account, pins: createPinMemory(saved.username, saved) });
       } catch (failure) {
         if (

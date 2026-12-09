@@ -343,6 +343,29 @@ describe("documented Client API", () => {
 });
 
 describe("session management", () => {
+  it("delegates saved sign-in and renewal to the native transport", async () => {
+    let logins = 0;
+    const transport = vi.fn<Transport>(async (command, fields) => {
+      if (command === "login") return { sid: `session-${++logins}` };
+      if (command === "get_account_info")
+        return { account: { name: "Fixture" } };
+      return fields.sid === "session-1" ? { error: { code: "STIMEOUT" } } : ok;
+    });
+    const provider = createRodnoeProvider(transport);
+    await expect(
+      provider.loginSaved(credentials.username),
+    ).resolves.toMatchObject({
+      displayName: "Fixture",
+    });
+    await expect(provider.validateSession()).resolves.toBeUndefined();
+    expect(
+      transport.mock.calls.filter(([command]) => command === "login"),
+    ).toEqual([
+      ["login", { login: credentials.username }, undefined],
+      ["login", { login: credentials.username }, undefined],
+    ]);
+  });
+
   it("deduplicates parallel renewal and retries each read once", async () => {
     let logins = 0;
     const transport = vi.fn<Transport>(async (command, fields) => {

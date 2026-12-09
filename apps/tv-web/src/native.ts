@@ -4,6 +4,7 @@ import {
   type PlaybackRequest,
   type Stream,
 } from "../../../packages/provider-core";
+import { passwordDigest } from "../../../packages/provider-rodnoe/session";
 import type { Transport } from "../../../packages/provider-rodnoe/transport";
 
 type BridgeMessage = {
@@ -75,11 +76,11 @@ function send(
       if (message.error)
         reject(
           new ProviderError(
-            message.error === "rateLimit"
-              ? "rateLimit"
-              : message.error === "unsupported"
-                ? "unsupported"
-                : "network",
+            message.error === "rateLimit" ||
+              message.error === "unsupported" ||
+              message.error === "credentials"
+              ? message.error
+              : "network",
           ),
         );
       else resolve(message.result);
@@ -92,12 +93,15 @@ export const androidTransport: Transport = (command, fields, signal) =>
   send("provider", { command, fields }, signal);
 
 export type SavedPin = { pin?: string; pinExpiresAt?: number };
-type SavedAccess = Credentials & SavedPin;
+type SavedAccess = { username: string } & SavedPin;
 
 export const androidAccess = {
   read: () => send("readSavedAccess", {}) as Promise<SavedAccess | null>,
   saveAccount: (credentials: Credentials) =>
-    send("saveAccount", credentials) as Promise<SavedPin>,
+    send("saveAccount", {
+      username: credentials.username,
+      loginDigest: passwordDigest(credentials),
+    }) as Promise<SavedPin>,
   savePin: (username: string, saved?: Required<SavedPin>) =>
     send("savePin", { username, pin: null, ...saved }),
   clear: () => send("clearSavedAccess", {}),
