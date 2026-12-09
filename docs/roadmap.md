@@ -10,4 +10,4 @@
 8. Verify Search on Fire TV and webOS: instant filters, removable filter chips, year presets with custom-range entry, browse shortcuts, and result pagination. Verify the revised focus styling and Back navigation on webOS.
 9. Run the first tagged release after configuring production signing. Verify installation of the signed Fire TV APK and webOS IPK on physical devices.
 10. Verify the one-time and three-hour PIN unlock choices, status indicator, expiry after standby, and Settings reset on Fire TV, Android TV, and webOS using a remote.
-11. Verify saved sign-in restoration and session renewal after an in-place upgrade from the previous Fire TV and Android TV builds.
+11. Verify saved sign-in restoration after an in-place upgrade on Android TV and session renewal on Fire TV and Android TV.
