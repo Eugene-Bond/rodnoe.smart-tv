@@ -123,10 +123,20 @@ const library = [
 function Brand() {
   return (
     <div className={styles.brand}>
-      <img src="./icon.png" width="35" height="35" alt="" />
-      <span className={styles.brandWord}>
-        Rodnoe<span>TV</span>
-      </span>
+      <img
+        className={styles.brandMark}
+        src="./icon.png"
+        width="128"
+        height="128"
+        alt="Rodnoe TV"
+      />
+      <img
+        className={styles.brandWordmark}
+        src="./rodnoe-wordmark.png"
+        width="108"
+        height="22"
+        alt=""
+      />
     </div>
   );
 }

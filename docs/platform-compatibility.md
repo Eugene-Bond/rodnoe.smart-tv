@@ -8,6 +8,8 @@
 
 The Rodnoe.TV endpoint allowed the local browser test origin through CORS and accepted an authenticated sign-in. Packaged TV origins still need verification.
 
+The app icon, in-app wordmark, and Android TV and Fire TV launcher banner use artwork from the [Rodnoe.TV website header](https://rodnoe.tv/wp-content/themes/rodnoe/images/logo4.png). Verify the updated icons and banner on physical TV launchers after an in-place update.
+
 Android and Fire TV restore the most recent successful sign-in on launch using an encrypted provider-specific digest. An in-place upgrade converts existing sign-ins to this format on first access. The Fire TV test app restored the existing sign-in on first launch after an in-place upgrade from the Search UX build to `604c8c6`. Android TV upgrade verification and device verification of session renewal are pending.
 
 In all builds, choose **Unlock for 3 hours** after entering your parental PIN to reuse it when the provider requests it. This choice is offered by default. **Unlock once** authorizes the current playback. **Forget PIN** in Settings ends a timed unlock immediately, and the app also clears it if the provider rejects the saved PIN. Android and Fire TV retain an unexpired timed unlock across launches. Browser and LG retain it while the app stays open. Sign-out removes the saved sign-in and PIN. Browser tests cover these flows with a simulated native bridge. Physical TV verification of the timed PIN unlock is pending.

@@ -168,27 +168,27 @@
   align-items: center;
   flex: 0 0 auto;
   min-height: 2.6rem;
-  padding-left: 0.42rem;
-  white-space: nowrap;
 }
-.brand img {
+.brandMark {
   flex: 0 0 auto;
-  width: 2.2rem;
-  height: 2.2rem;
-  border-radius: 0.6rem;
+  width: 3.4rem;
+  height: 3.4rem;
 }
-.brandWord {
-  margin-left: 0.8rem;
-  font-weight: 850;
-  font-size: 1.05rem;
-  letter-spacing: -0.02em;
-  text-transform: uppercase;
+.brandWordmark {
+  flex: 0 0 auto;
+  width: 8.4rem;
+  height: auto;
+  margin-left: 0.6rem;
 }
-.brandWord span {
-  color: var(--brand);
-  margin-left: 0.2rem;
+.sidebar .brand {
+  padding-left: 0.36rem;
 }
-.sidebar .brandWord {
+.sidebar .brandMark {
+  width: 2.33rem;
+  height: 2.33rem;
+}
+.sidebar .brandWordmark {
+  width: 6.8rem;
   opacity: 0;
   transition: opacity var(--dur) var(--ease);
 }
@@ -257,7 +257,7 @@
   width: calc(var(--rail-expanded) - 1.7rem);
 }
 :global(html[data-input="keys"]) .sidebar:focus-within .navLabel,
-:global(html[data-input="keys"]) .sidebar:focus-within .brandWord {
+:global(html[data-input="keys"]) .sidebar:focus-within .brandWordmark {
   opacity: 1;
 }
 .navItem[data-selected] {
@@ -2354,9 +2354,6 @@
 .loginPanel > .action {
   width: 100%;
   margin-top: 0.7rem;
-}
-.loginPanel .brandWord {
-  opacity: 1;
 }
 .loginRestoring {
   display: flex;
