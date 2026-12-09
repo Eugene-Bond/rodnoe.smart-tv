@@ -1767,8 +1767,10 @@
 .searchBar {
   display: flex;
   align-items: center;
-  gap: 0.65rem;
-  margin-bottom: 0.8rem;
+  margin-bottom: 0.9rem;
+}
+.searchBar > * + * {
+  margin-left: 0.65rem;
 }
 .searchField {
   position: relative;
@@ -1805,31 +1807,108 @@
   outline: none;
   box-shadow: 0 0 0 0.2rem var(--focus-ring);
 }
+.searchField input::-webkit-search-cancel-button {
+  display: none;
+}
+.searchFiltersToggle {
+  min-height: 3.8rem;
+}
+.searchFiltersToggle[data-active] {
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+  background: var(--selected-bg);
+  color: var(--selected-ink);
+}
+.countBadge {
+  display: inline-block;
+  min-width: 1.45rem;
+  margin-left: 0.5rem;
+  padding: 0.2rem 0.4rem;
+  border-radius: 999px;
+  background: var(--brand);
+  color: #ffffff;
+  font-size: 0.78rem;
+  font-weight: 750;
+  line-height: 1.05rem;
+  text-align: center;
+}
+.searchToolbar {
+  margin-bottom: 1.1rem;
+}
+.activeFilter {
+  background: var(--selected-bg);
+  color: var(--selected-ink);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+}
+.activeFilterName {
+  margin-right: 0.4rem;
+  opacity: 0.72;
+  font-weight: 600;
+}
+.activeFilterValue {
+  overflow: hidden;
+  max-width: 16rem;
+  text-overflow: ellipsis;
+  font-weight: 750;
+}
+.chip > .iconAfter {
+  flex: none;
+  margin-left: 0.5rem;
+  opacity: 0.8;
+}
 .hint {
-  margin: 1rem 0 2rem;
+  margin: 0.4rem 0 1.6rem;
   color: var(--text-muted);
+}
+.searchShortcuts > section + section {
+  margin-top: 1.4rem;
+}
+.searchShortcuts h2 {
+  margin: 0 0 0.75rem;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 .searchFilters {
   display: grid;
-  gap: 1.1rem;
-  margin: 1rem 0;
-  padding: 1rem;
+  gap: 1.2rem;
+  margin: 0 0 1.4rem;
+  padding: 1.1rem 1.2rem 1.3rem;
   border: 1px solid var(--panel-border);
   border-radius: var(--radius-panel);
   background: var(--panel-bg);
 }
 .searchFilters h2 {
-  font-size: 1.1rem;
+  margin: 0;
+  font-size: 1.2rem;
+}
+.searchFilters h3 {
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 0.8rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.searchFilterNote {
+  display: block;
+  margin-top: 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.82rem;
+  font-weight: 500;
+  letter-spacing: 0;
+  text-transform: none;
 }
 .searchFilterGrid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 10.5rem), 1fr));
   gap: 0.6rem;
   margin-top: 0.65rem;
 }
 .searchChoice,
 .searchFilterInput input {
-  padding: 0.65rem 0.85rem;
+  padding: 0.7rem 0.9rem;
   border: 0;
   border-radius: var(--radius-control);
   color: var(--text);
@@ -1837,10 +1916,11 @@
   box-shadow: inset 0 0 0 1px var(--hairline);
 }
 .searchChoice {
+  position: relative;
   display: flex;
   align-items: center;
   justify-content: space-between;
-  gap: 0.5rem;
+  min-height: 3.6rem;
   text-align: start;
 }
 .searchChoice > span {
@@ -1848,6 +1928,8 @@
 }
 .searchChoice svg {
   flex: none;
+  margin-left: 0.5rem;
+  opacity: 0.6;
 }
 .searchChoice strong,
 .searchChoice small {
@@ -1856,14 +1938,43 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.searchChoice small {
-  margin-top: 0.25rem;
+.searchChoice strong {
+  font-size: 0.86rem;
+  font-weight: 600;
   color: var(--text-muted);
+}
+.searchChoice small {
+  margin-top: 0.2rem;
+  color: var(--text-muted);
+  font-size: 0.98rem;
+  font-weight: 600;
+}
+.searchChoice[data-active] {
+  background: var(--selected-bg);
+  box-shadow: inset 0 0 0 1px var(--selected-border);
+}
+.searchChoice[data-active] small {
+  color: var(--selected-ink);
+  font-weight: 750;
+}
+.searchChoice[data-active]::before {
+  content: "";
+  position: absolute;
+  top: 0.55rem;
+  right: 0.55rem;
+  width: 0.45rem;
+  height: 0.45rem;
+  border-radius: 50%;
+  background: var(--brand);
 }
 .searchBar .action:focus,
 .searchBar .action[data-focused],
-.searchScopes .chip:focus,
-.searchScopes .chip[data-focused],
+.searchToolbar .chip:focus,
+.searchToolbar .chip[data-focused],
+.searchToolbar .action:focus,
+.searchToolbar .action[data-focused],
+.searchShortcuts .chip:focus,
+.searchShortcuts .chip[data-focused],
 .searchFilters .focusable:focus,
 .searchFilters .focusable[data-focused] {
   background: var(--focus-fill);
@@ -1873,9 +1984,14 @@
   box-shadow: none;
   transform: none;
 }
+.searchChoice:focus strong,
+.searchChoice[data-focused] strong,
 .searchChoice:focus small,
-.searchChoice[data-focused] small {
+.searchChoice[data-focused] small,
+.searchChoice:focus svg,
+.searchChoice[data-focused] svg {
   color: inherit;
+  opacity: 1;
 }
 .searchFilterInput {
   display: grid;
@@ -1886,45 +2002,90 @@
 }
 .searchFilterInput input {
   width: 100%;
-  min-height: 2.5rem;
+  min-height: 2.75rem;
+  font-size: 1.05rem;
+  font-variant-numeric: tabular-nums;
+}
+.searchFilterInput input::placeholder {
+  color: var(--text-faint);
 }
 .searchFilterInput input:focus {
   outline: none;
   box-shadow: 0 0 0 0.18rem var(--focus-ring);
 }
-.searchFilterHead,
+.searchFilterHead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 0.9rem;
+}
+.searchFilters > .searchFilterHead {
+  margin-bottom: 0;
+}
 .searchFilterActions {
   display: flex;
-  flex-wrap: wrap;
+  flex: none;
   align-items: center;
+  margin-left: 1rem;
 }
-.searchFilterActions {
-  margin: -0.3rem;
-}
-.searchFilterActions > * {
-  margin: 0.3rem;
-}
-.searchFilterHead {
-  justify-content: space-between;
-  margin-bottom: 0.65rem;
+.searchFilterActions > * + * {
+  margin-left: 0.6rem;
 }
 .searchOptions {
-  display: flex;
-  flex-wrap: wrap;
-  margin: -0.25rem;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 11rem), 1fr));
+  gap: 0.5rem;
 }
-.searchOptions button {
-  margin: 0.25rem;
-  max-width: calc(100% - 0.5rem);
+.searchOptions .chip {
+  justify-content: flex-start;
+  min-height: 2.8rem;
+  padding: 0.45rem 0.9rem;
   white-space: normal;
+  text-align: start;
 }
-.searchOptions button[aria-pressed="false"] svg {
+.optionMark {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  width: 1.15rem;
+  height: 1.15rem;
+  margin-right: 0.6rem;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 0.12rem currentColor;
+  opacity: 0.55;
+}
+.optionMarkMultiple {
+  border-radius: 0.3rem;
+}
+.optionMark svg {
   visibility: hidden;
 }
-.searchSelectionCount,
+.chip[aria-pressed="true"] .optionMark {
+  background: var(--brand);
+  color: #ffffff;
+  box-shadow: none;
+  opacity: 1;
+}
+.chip[aria-pressed="true"] .optionMark svg {
+  visibility: visible;
+}
+.searchYearCustom {
+  margin-top: 1.3rem;
+  padding-top: 1.1rem;
+  border-top: 1px solid var(--hairline);
+}
+.searchYearFields {
+  display: grid;
+  grid-template-columns: minmax(0, 9rem) minmax(0, 9rem) auto;
+  gap: 0.6rem;
+  align-items: end;
+  justify-content: start;
+  margin-top: 0.7rem;
+}
 .searchFilterError {
   margin: 0.55rem 0 0;
-  color: var(--text-muted);
+  color: var(--live);
 }
 
 /* ---------- Settings ---------- */

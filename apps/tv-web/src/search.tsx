@@ -6,7 +6,14 @@ import {
   SlidersHorizontal,
   X,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  useEffect,
+  useRef,
+  useState,
+  type Dispatch,
+  type ReactNode,
+  type SetStateAction,
+} from "react";
 import { useTranslation } from "react-i18next";
 import type {
   CatalogueQuery,
@@ -25,6 +32,7 @@ import {
   Row,
   Skeleton,
   Status,
+  cx,
   focusElement,
 } from "./components";
 import { Catalogue, channelsKey, openChannel } from "./screens";
@@ -44,21 +52,24 @@ const labels = {
   country: "country",
   language: "language",
   quality: "videoQuality",
+  year: "releaseYear",
   sort: "sort",
   group: "channelGroups",
   audio: "channelAudio",
   streamQuality: "channelQuality",
 } as const;
-type Choice = keyof typeof labels;
-const videoChoices = [
+type Field = keyof typeof labels;
+type Choice = Exclude<Field, "year">;
+const videoFields = [
   "type",
   "genre",
   "country",
   "language",
   "quality",
+  "year",
   "sort",
 ] as const;
-const channelChoices = ["group", "audio", "streamQuality"] as const;
+const channelFields = ["group", "audio", "streamQuality"] as const;
 
 const typeLabels = {
   movie: "searchTypeMovie",
@@ -89,6 +100,28 @@ const emptyFilters: Filters = {
 };
 const choiceId = (filters: Filters, field: Choice) =>
   filters.choices[field]?.[0]?.id;
+const fieldsFor = (scope: Scope): readonly Field[] =>
+  scope === "video"
+    ? videoFields
+    : scope === "channels"
+      ? channelFields
+      : [...videoFields, ...channelFields];
+const isSet = (filters: Filters, field: Field) =>
+  field === "year"
+    ? Boolean(filters.from || filters.to)
+    : Boolean(filters.choices[field]?.length);
+const clearField = (filters: Filters, field: Field): Filters =>
+  field === "year"
+    ? { ...filters, from: "", to: "" }
+    : { ...filters, choices: { ...filters.choices, [field]: [] } };
+
+const validYear = (value: string) => !value || /^[1-9]\d{3}$/.test(value);
+function yearProblem(from: string, to: string) {
+  if (!validYear(from)) return "from";
+  if (!validYear(to)) return "to";
+  if (from && to && Number(from) > Number(to)) return "from";
+  return undefined;
+}
 
 function useOptionTitle() {
   const { t, i18n } = useTranslation();
@@ -115,26 +148,48 @@ function useOptionTitle() {
   };
 }
 
-function FilterPicker({
-  field,
-  selected,
-  provider,
-  onSelect,
-  onClose,
-}: {
-  field: Choice;
-  selected: FilterOption[];
-  provider: Provider;
-  onSelect: (option?: FilterOption) => void;
-  onClose: () => void;
-}) {
+function useYearLabel() {
+  const { t } = useTranslation();
+  return (from: string, to: string) => {
+    if (!from && !to) return undefined;
+    if (from && from === to) return from;
+    if (from && to && /0$/.test(from) && Number(to) === Number(from) + 9)
+      return t("decade", { decade: from });
+    if (from && to) return `${from}–${to}`;
+    return from ? t("yearSince", { year: from }) : t("yearUntil", { year: to });
+  };
+}
+
+/** Describes a field's current value, or undefined while it is unset. */
+function useFieldValue() {
   const { t } = useTranslation();
   const optionTitle = useOptionTitle();
+  const yearLabel = useYearLabel();
+  return (filters: Filters, field: Field) => {
+    if (field === "year") return yearLabel(filters.from, filters.to);
+    const selected = filters.choices[field] ?? [];
+    if (selected.length > 2)
+      return t("selectedFilterValues", { count: selected.length });
+    if (!selected.length) return undefined;
+    return selected.map((option) => optionTitle(field, option)).join(", ");
+  };
+}
+
+function useFieldOptions(
+  field: Choice,
+  provider: Provider,
+  enabled = true,
+): {
+  data?: FilterOption[];
+  isPending: boolean;
+  error: unknown;
+  refetch: () => unknown;
+} {
   const options = useQuery({
     queryKey:
       field === "genre" ? ["catalogue-genres"] : ["search-options", field],
     staleTime: 30 * 60_000,
-    enabled: field !== "sort" && field !== "group",
+    enabled: enabled && field !== "sort" && field !== "group",
     queryFn: ({ signal }) => {
       if (field === "sort" || field === "group") return [];
       if (field === "audio" || field === "streamQuality")
@@ -150,9 +205,77 @@ function FilterPicker({
     queryFn: ({ signal }) => provider.channels(signal),
     select: (data) => data.groups,
     staleTime: 45_000,
-    enabled: field === "group",
+    enabled: enabled && field === "group",
   });
-  const lookup = field === "group" ? groups : options;
+  return field === "group" ? groups : options;
+}
+
+/** A radio dot or checkbox that keeps every option the same width. */
+function OptionMark({ multiple }: { multiple: boolean }) {
+  return (
+    <span
+      className={cx(styles.optionMark, multiple && styles.optionMarkMultiple)}
+      aria-hidden="true"
+    >
+      <Check size={13} strokeWidth={3.2} />
+    </span>
+  );
+}
+
+function PickerShell({
+  field,
+  note,
+  onClose,
+  children,
+}: {
+  field: Field;
+  note?: string;
+  onClose: () => void;
+  children: ReactNode;
+}) {
+  const { t } = useTranslation();
+  return (
+    <div role="group" aria-label={t(labels[field])}>
+      <div className={styles.searchFilterHead}>
+        <h2>
+          {t(labels[field])}
+          {note && (
+            <small className={styles.searchFilterNote} role="status">
+              {note}
+            </small>
+          )}
+        </h2>
+        <Action
+          focusId="search-picker-done"
+          tone="primary"
+          onClick={onClose}
+          onDown={() => focusElement("search-picker-any")}
+        >
+          <Check size={17} aria-hidden="true" />
+          {t("done")}
+        </Action>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+function FilterPicker({
+  field,
+  selected,
+  provider,
+  onSelect,
+  onClose,
+}: {
+  field: Choice;
+  selected: FilterOption[];
+  provider: Provider;
+  onSelect: (option?: FilterOption) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const optionTitle = useOptionTitle();
+  const lookup = useFieldOptions(field, provider);
   const choices =
     field === "sort"
       ? sortChoices.map((id) => ({ id, title: t(orders[id]) }))
@@ -165,23 +288,19 @@ function FilterPicker({
   const firstOption = useRef(
     selected[0] ? `search-option-${selected[0].id}` : "search-picker-any",
   );
-  const focusOptions = () =>
-    focusElement(firstOption.current, "search-picker-any");
   useEffect(() => {
     focusElement(firstOption.current, "search-picker-any");
   }, []);
   return (
-    <div role="group" aria-label={t(labels[field])}>
-      <div className={styles.searchFilterHead}>
-        <h2>{t(labels[field])}</h2>
-        <Action
-          focusId="search-picker-done"
-          onClick={onClose}
-          onDown={focusOptions}
-        >
-          {t(multiple ? "done" : "back")}
-        </Action>
-      </div>
+    <PickerShell
+      field={field}
+      note={
+        multiple && selected.length
+          ? t("selectedFilterValues", { count: selected.length })
+          : undefined
+      }
+      onClose={onClose}
+    >
       <div className={styles.searchOptions}>
         <Chip
           focusId="search-picker-any"
@@ -189,7 +308,7 @@ function FilterPicker({
           onClick={() => onSelect()}
           onUp={() => focusElement("search-picker-done")}
         >
-          <Check size={16} aria-hidden="true" />
+          <OptionMark multiple={false} />
           {t(field === "sort" ? "recentFirst" : "anyFilterValue")}
         </Chip>
         {choices.map((option) => (
@@ -199,7 +318,7 @@ function FilterPicker({
             selected={selected.some(({ id }) => id === option.id)}
             onClick={() => onSelect(option)}
           >
-            <Check size={16} aria-hidden="true" />
+            <OptionMark multiple={multiple} />
             {optionTitle(field, option)}
           </Chip>
         ))}
@@ -218,40 +337,160 @@ function FilterPicker({
             retry={lookup.error ? () => void lookup.refetch() : undefined}
           />
         )}
-      {multiple && selected.length > 1 && (
-        <p className={styles.searchSelectionCount} role="status">
-          {t("selectedFilterValues", { count: selected.length })}
-        </p>
-      )}
-    </div>
+    </PickerShell>
+  );
+}
+
+function YearPicker({
+  from,
+  to,
+  onSelect,
+  onClose,
+}: {
+  from: string;
+  to: string;
+  onSelect: (from: string, to: string) => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const yearLabel = useYearLabel();
+  const [custom, setCustom] = useState({ from, to });
+  const [problem, setProblem] = useState<"from" | "to">();
+  const year = new Date().getFullYear();
+  const decade = Math.floor(year / 10) * 10;
+  const presets = [
+    { from: String(year), to: String(year) },
+    { from: String(year - 1), to: String(year - 1) },
+    ...Array.from({ length: (decade - 1960) / 10 + 1 }, (_, index) => {
+      const start = decade - index * 10;
+      return { from: String(start), to: String(start + 9) };
+    }),
+    { from: "", to: "1959" },
+  ];
+  const presetId = (range: { from: string; to: string }) =>
+    `search-year-${range.from || "min"}-${range.to || "max"}`;
+  const current = presets.find(
+    (range) => range.from === from && range.to === to,
+  );
+  const initial = useRef(
+    current
+      ? presetId(current)
+      : from || to
+        ? "search-filter-from"
+        : "search-picker-any",
+  );
+  useEffect(() => {
+    focusElement(initial.current, "search-picker-any");
+  }, []);
+  const apply = () => {
+    const next = { from: custom.from.trim(), to: custom.to.trim() };
+    const invalid = yearProblem(next.from, next.to);
+    if (invalid) {
+      setProblem(invalid);
+      focusElement(`search-filter-${invalid}`);
+      return;
+    }
+    onSelect(next.from, next.to);
+  };
+  const input = (field: "from" | "to") => (
+    <label className={styles.searchFilterInput}>
+      <span>{t(field === "from" ? "yearFrom" : "yearTo")}</span>
+      <FocusInput
+        focusId={`search-filter-${field}`}
+        inputMode="numeric"
+        autoComplete="off"
+        enterKeyHint="done"
+        placeholder={field === "from" ? "1990" : String(year)}
+        maxLength={4}
+        value={custom[field]}
+        aria-invalid={problem === field ? true : undefined}
+        aria-describedby={problem === field ? "search-year-error" : undefined}
+        onChange={(event) => {
+          setProblem(undefined);
+          setCustom({
+            ...custom,
+            [field]: event.target.value.replace(/\D/g, ""),
+          });
+        }}
+        onKeyDown={(event) => {
+          if (event.key === "Enter") {
+            event.preventDefault();
+            apply();
+          }
+        }}
+      />
+    </label>
+  );
+  return (
+    <PickerShell field="year" onClose={onClose}>
+      <div className={styles.searchOptions}>
+        <Chip
+          focusId="search-picker-any"
+          selected={!from && !to}
+          onClick={() => onSelect("", "")}
+          onUp={() => focusElement("search-picker-done")}
+        >
+          <OptionMark multiple={false} />
+          {t("anyFilterValue")}
+        </Chip>
+        {presets.map((range) => (
+          <Chip
+            key={presetId(range)}
+            focusId={presetId(range)}
+            selected={range === current}
+            onClick={() => onSelect(range.from, range.to)}
+          >
+            <OptionMark multiple={false} />
+            {yearLabel(range.from, range.to)}
+          </Chip>
+        ))}
+      </div>
+      <div className={styles.searchYearCustom}>
+        <h3>{t("customYears")}</h3>
+        <div className={styles.searchYearFields}>
+          {input("from")}
+          {input("to")}
+          <Action focusId="search-year-apply" onClick={apply}>
+            {t("setYears")}
+          </Action>
+        </div>
+        {problem && (
+          <p
+            id="search-year-error"
+            role="alert"
+            className={styles.searchFilterError}
+          >
+            {t("searchYearError")}
+          </p>
+        )}
+      </div>
+    </PickerShell>
   );
 }
 
 function SearchFilters({
-  draft,
-  setDraft,
+  filters,
+  onChange,
   scope,
   provider,
-  onApply,
   onClose,
 }: {
-  draft: Filters;
-  setDraft: (filters: Filters) => void;
+  filters: Filters;
+  onChange: Dispatch<SetStateAction<Filters>>;
   scope: Scope;
   provider: Provider;
-  onApply: (filters: Filters) => void;
   onClose: () => void;
 }) {
   const { t } = useTranslation();
-  const optionTitle = useOptionTitle();
-  const [picker, setPicker] = useState<Choice>();
-  const [restore, setRestore] = useState<Choice>();
-  const [yearError, setYearError] = useState<"from" | "to">();
+  const fieldValue = useFieldValue();
+  const [picker, setPicker] = useState<Field>();
+  const [restore, setRestore] = useState<Field>();
+  const firstField =
+    scope === "channels" ? "search-filter-group" : "search-filter-type";
+  const opening = useRef(firstField);
   useEffect(() => {
-    focusElement(
-      scope === "channels" ? "search-filter-group" : "search-filter-type",
-    );
-  }, [scope]);
+    focusElement(opening.current);
+  }, []);
   useEffect(() => {
     if (!picker && restore) focusElement(`search-filter-${restore}`);
   }, [picker, restore]);
@@ -272,79 +511,43 @@ function SearchFilters({
     return () => window.removeEventListener("rodnoe-section-back", back);
   }, [onClose, picker]);
   const select = (field: Choice, option?: FilterOption) => {
-    const previous = draft.choices[field] ?? [];
-    const selected = !option
-      ? []
-      : field !== "genre"
-        ? [option]
-        : previous.some(({ id }) => id === option.id)
-          ? previous.filter(({ id }) => id !== option.id)
-          : [...previous, option];
-    setDraft({ ...draft, choices: { ...draft.choices, [field]: selected } });
-    if (field !== "genre") closePicker();
+    onChange((current) => {
+      const previous = current.choices[field] ?? [];
+      const selected = !option
+        ? []
+        : field !== "genre"
+          ? [option]
+          : previous.some(({ id }) => id === option.id)
+            ? previous.filter(({ id }) => id !== option.id)
+            : [...previous, option];
+      return {
+        ...current,
+        choices: { ...current.choices, [field]: selected },
+      };
+    });
+    if (field !== "genre" || !option) closePicker();
   };
-  const choice = (field: Choice) => {
-    const selected = draft.choices[field] ?? [];
-    const value =
-      selected.length > 1
-        ? t("selectedFilterValues", { count: selected.length })
-        : selected[0]
-          ? optionTitle(field, selected[0])
-          : t(field === "sort" ? "recentFirst" : "anyFilterValue");
+  const fields = fieldsFor(scope);
+  const activeCount = fields.filter((field) => isSet(filters, field)).length;
+  const tile = (field: Field) => {
+    const value = fieldValue(filters, field);
     return (
       <FocusButton
         key={field}
         focusId={`search-filter-${field}`}
         className={styles.searchChoice}
+        data-active={value ? "true" : undefined}
         onClick={() => setPicker(field)}
       >
         <span>
           <strong>{t(labels[field])}</strong>
-          <small>{value}</small>
+          <small>
+            {value ?? t(field === "sort" ? "recentFirst" : "anyFilterValue")}
+          </small>
         </span>
         <ChevronRight size={18} aria-hidden="true" />
       </FocusButton>
     );
-  };
-  const yearField = (field: "from" | "to") => (
-    <label className={styles.searchFilterInput}>
-      <span>{t(field === "from" ? "yearFrom" : "yearTo")}</span>
-      <FocusInput
-        focusId={`search-filter-${field}`}
-        inputMode="numeric"
-        autoComplete="off"
-        maxLength={4}
-        value={draft[field]}
-        aria-invalid={yearError === field ? true : undefined}
-        aria-describedby={yearError === field ? "search-year-error" : undefined}
-        onChange={(event) => {
-          setYearError(undefined);
-          setDraft({ ...draft, [field]: event.target.value });
-        }}
-      />
-    </label>
-  );
-  const apply = () => {
-    if (scope === "channels") {
-      onApply(draft);
-      return;
-    }
-    const from = draft.from.trim();
-    const to = draft.to.trim();
-    const invalid =
-      from && !/^[1-9]\d{3}$/.test(from)
-        ? "from"
-        : to && !/^[1-9]\d{3}$/.test(to)
-          ? "to"
-          : from && to && Number(from) > Number(to)
-            ? "from"
-            : undefined;
-    if (invalid) {
-      setYearError(invalid);
-      focusElement(`search-filter-${invalid}`);
-      return;
-    }
-    onApply({ ...draft, from, to });
   };
   return (
     <section
@@ -352,63 +555,195 @@ function SearchFilters({
       className={styles.searchFilters}
       aria-label={t("filters")}
     >
-      {picker ? (
+      {picker === "year" ? (
+        <YearPicker
+          from={filters.from}
+          to={filters.to}
+          onSelect={(from, to) => {
+            onChange((current) => ({ ...current, from, to }));
+            closePicker();
+          }}
+          onClose={closePicker}
+        />
+      ) : picker ? (
         <FilterPicker
           field={picker}
-          selected={draft.choices[picker] ?? []}
+          selected={filters.choices[picker] ?? []}
           provider={provider}
           onSelect={(option) => select(picker, option)}
           onClose={closePicker}
         />
       ) : (
         <>
-          <div className={styles.searchFilterActions}>
-            <Action
-              focusId="search-filters-apply"
-              tone="primary"
-              onClick={apply}
-            >
-              {t("applyFilters")}
-            </Action>
-            <Action
-              focusId="search-filters-reset"
-              onClick={() => onApply(emptyFilters)}
-            >
-              {t("resetFilters")}
-            </Action>
+          <div className={styles.searchFilterHead}>
+            <h2>
+              {t("filters")}
+              <small className={styles.searchFilterNote}>
+                {t("filtersApplyInstantly")}
+              </small>
+            </h2>
+            <div className={styles.searchFilterActions}>
+              {activeCount > 0 && (
+                <Action
+                  focusId="search-filters-reset"
+                  tone="plain"
+                  onClick={() => {
+                    onChange(emptyFilters);
+                    focusElement(firstField);
+                  }}
+                >
+                  {t("resetFilters")}
+                </Action>
+              )}
+              <Action
+                focusId="search-filters-done"
+                tone="primary"
+                onClick={onClose}
+              >
+                <Check size={17} aria-hidden="true" />
+                {t("showResults")}
+              </Action>
+            </div>
           </div>
           {scope !== "channels" && (
             <section aria-label={t("videoFilters")}>
-              <h2>{t("videoFilters")}</h2>
+              <h3>{t("videoFilters")}</h3>
               <div className={styles.searchFilterGrid}>
-                {videoChoices.map(choice)}
+                {videoFields.map(tile)}
               </div>
-              <div className={styles.searchFilterGrid}>
-                {yearField("from")}
-                {yearField("to")}
-              </div>
-              {yearError && (
-                <p
-                  id="search-year-error"
-                  role="alert"
-                  className={styles.searchFilterError}
-                >
-                  {t("searchYearError")}
-                </p>
-              )}
             </section>
           )}
           {scope !== "video" && (
             <section aria-label={t("channelFilters")}>
-              <h2>{t("channelFilters")}</h2>
+              <h3>{t("channelFilters")}</h3>
               <div className={styles.searchFilterGrid}>
-                {channelChoices.map(choice)}
+                {channelFields.map(tile)}
               </div>
             </section>
           )}
         </>
       )}
     </section>
+  );
+}
+
+/** Applied filters as removable chips, so they stay visible without the panel. */
+function ActiveFilters({
+  filters,
+  scope,
+  onChange,
+}: {
+  filters: Filters;
+  scope: Scope;
+  onChange: (filters: Filters, focus: string) => void;
+}) {
+  const { t } = useTranslation();
+  const fieldValue = useFieldValue();
+  const active = fieldsFor(scope).filter((field) => isSet(filters, field));
+  if (!active.length) return null;
+  return (
+    <>
+      <span className={styles.toolbarSplit} />
+      <ChipGroup label={t("activeFilters")}>
+        {active.map((field, index) => {
+          const name = `${t(labels[field])}: ${fieldValue(filters, field)}`;
+          const next = active[index + 1] ?? active[index - 1];
+          return (
+            <FocusButton
+              key={field}
+              focusId={`search-active-${field}`}
+              className={cx(styles.chip, styles.activeFilter)}
+              aria-label={t("removeFilter", { filter: name })}
+              title={t("removeFilter", { filter: name })}
+              onClick={() =>
+                onChange(
+                  clearField(filters, field),
+                  next ? `search-active-${next}` : "search-filters-toggle",
+                )
+              }
+            >
+              <span className={styles.activeFilterName}>
+                {t(labels[field])}
+              </span>
+              <span className={styles.activeFilterValue}>
+                {fieldValue(filters, field)}
+              </span>
+              <X size={15} className={styles.iconAfter} aria-hidden="true" />
+            </FocusButton>
+          );
+        })}
+        {active.length > 1 && (
+          <Action
+            focusId="search-active-clear"
+            tone="plain"
+            onClick={() => onChange(emptyFilters, "search-filters-toggle")}
+          >
+            {t("clearAllFilters")}
+          </Action>
+        )}
+      </ChipGroup>
+    </>
+  );
+}
+
+/** One-press starting points, so browsing never requires the on-screen keyboard. */
+function SearchShortcuts({
+  provider,
+  scope,
+  onPick,
+}: {
+  provider: Provider;
+  scope: Scope;
+  onPick: (field: Choice, option: FilterOption) => void;
+}) {
+  const { t } = useTranslation();
+  const optionTitle = useOptionTitle();
+  const video = scope !== "channels";
+  const types = useFieldOptions("type", provider, video);
+  const genres = useFieldOptions("genre", provider, video);
+  const groups = useFieldOptions("group", provider, scope === "all");
+  const rows: { field: Choice; title: string; options: FilterOption[] }[] = [
+    {
+      field: "type",
+      title: t("browseByType"),
+      options: (types.data ?? []).filter(
+        (option) => option.contentKind !== "image",
+      ),
+    },
+    {
+      field: "genre",
+      title: t("browseByGenre"),
+      options: (genres.data ?? [])
+        .slice()
+        .sort((a, b) => a.title.localeCompare(b.title)),
+    },
+    {
+      field: "group",
+      title: t("browseChannelGroups"),
+      options: scope === "all" ? (groups.data ?? []) : [],
+    },
+  ];
+  return (
+    <div className={styles.searchShortcuts}>
+      {rows
+        .filter((row) => video && row.options.length > 0)
+        .map((row) => (
+          <section key={row.field} aria-label={row.title}>
+            <h2>{row.title}</h2>
+            <ChipGroup label={row.title}>
+              {row.options.map((option) => (
+                <Chip
+                  key={option.id}
+                  focusId={`search-quick-${row.field}-${option.id}`}
+                  onClick={() => onPick(row.field, option)}
+                >
+                  {optionTitle(row.field, option)}
+                </Chip>
+              ))}
+            </ChipGroup>
+          </section>
+        ))}
+    </div>
   );
 }
 
@@ -482,7 +817,14 @@ function ChannelResults({
     );
   return (
     <section aria-label={t("searchChannels")}>
-      <h2 className={styles.sectionTitle}>{t("searchChannels")}</h2>
+      <h2 className={styles.sectionTitle}>
+        {t("searchChannels")}
+        {!query.isPending && items.length > 0 && (
+          <span className={styles.pageCount}>
+            {t("channelsCount", { count: items.length })}
+          </span>
+        )}
+      </h2>
       {query.isPending ? (
         <Skeleton grid count={3} />
       ) : query.error || !items.length ? (
@@ -506,53 +848,53 @@ export function Search({ provider }: { provider: Provider }) {
   const [debounced, setDebounced] = useState("");
   const [scope, setScope] = useState<Scope>("all");
   const [open, setOpen] = useState(false);
-  const [applied, setApplied] = useState(emptyFilters);
-  const [draft, setDraft] = useState(emptyFilters);
+  const [filters, setFilters] = useState(emptyFilters);
+  const [nextFocus, setNextFocus] = useState<{ id: string }>();
   useEffect(() => {
     const timer = setTimeout(() => setDebounced(value.trim()), 300);
     return () => clearTimeout(timer);
   }, [value]);
+  useEffect(() => {
+    if (nextFocus) focusElement(nextFocus.id, "search-filters-toggle");
+  }, [nextFocus]);
   const word = Array.from(debounced).length >= 3 ? debounced : undefined;
-  const genreIds = applied.choices.genre?.map(({ id }) => id).sort();
+  const genreIds = filters.choices.genre?.map(({ id }) => id).sort();
   const sort = sortChoices.find(
-    (option) => option === choiceId(applied, "sort"),
+    (option) => option === choiceId(filters, "sort"),
   );
   const video: CatalogueQuery = {
     search: word,
-    typeId: choiceId(applied, "type"),
+    typeId: choiceId(filters, "type"),
     genreIds: genreIds?.length ? genreIds : undefined,
-    countryId: choiceId(applied, "country"),
-    languageId: choiceId(applied, "language"),
-    qualityId: choiceId(applied, "quality"),
-    yearFrom: applied.from ? Number(applied.from) : undefined,
-    yearTo: applied.to ? Number(applied.to) : undefined,
+    countryId: choiceId(filters, "country"),
+    languageId: choiceId(filters, "language"),
+    qualityId: choiceId(filters, "quality"),
+    yearFrom: filters.from ? Number(filters.from) : undefined,
+    yearTo: filters.to ? Number(filters.to) : undefined,
     sort,
   };
   const channel = {
-    group: choiceId(applied, "group"),
-    languageId: choiceId(applied, "audio"),
-    qualityId: choiceId(applied, "streamQuality"),
+    group: choiceId(filters, "group"),
+    languageId: choiceId(filters, "audio"),
+    qualityId: choiceId(filters, "streamQuality"),
   };
-  const videoApplied = Object.entries(video).filter(
-    ([field, value]) => field !== "search" && value !== undefined,
+  const videoApplied = videoFields.filter((field) =>
+    isSet(filters, field),
   ).length;
   const channelsApplied = Object.values(channel).filter(Boolean).length;
-  const active =
-    (scope === "channels" ? 0 : videoApplied) +
-    (scope === "video" ? 0 : channelsApplied);
+  const active = fieldsFor(scope).filter((field) =>
+    isSet(filters, field),
+  ).length;
   const showVideo =
     scope !== "channels" &&
     (word || (!debounced && (scope === "video" || videoApplied > 0)));
   const showChannels =
     scope !== "video" &&
     (scope === "channels" || debounced || channelsApplied > 0);
+  const idle = !open && !debounced && !value && active === 0;
   const closeFilters = () => {
     setOpen(false);
-    focusElement("search-filters-toggle");
-  };
-  const apply = (filters: Filters) => {
-    setApplied(filters);
-    closeFilters();
+    setNextFocus({ id: "search-filters-toggle" });
   };
   return (
     <div className={styles.page}>
@@ -573,6 +915,7 @@ export function Search({ provider }: { provider: Provider }) {
           <FocusInput
             focusId="search-entry"
             type="search"
+            enterKeyHint="search"
             placeholder={t("query")}
             value={value}
             onChange={(event) => setValue(event.target.value)}
@@ -584,6 +927,7 @@ export function Search({ provider }: { provider: Provider }) {
             focusId="search-clear"
             round
             aria-label={t("clearSearch")}
+            title={t("clearSearch")}
             onClick={() => {
               setValue("");
               setDebounced("");
@@ -595,52 +939,79 @@ export function Search({ provider }: { provider: Provider }) {
         )}
         <Action
           focusId="search-filters-toggle"
+          className={styles.searchFiltersToggle}
+          data-active={active ? "true" : undefined}
           aria-expanded={open}
           aria-controls={open ? "search-filters" : undefined}
+          aria-label={active ? t("filtersCount", { count: active }) : undefined}
           onClick={() => {
-            setDraft(applied);
-            setOpen(!open);
+            if (open) closeFilters();
+            else setOpen(true);
           }}
         >
           <SlidersHorizontal size={18} aria-hidden="true" />
-          {active ? t("filtersCount", { count: active }) : t("filters")}
+          {t("filters")}
+          {active > 0 && (
+            <span className={styles.countBadge} aria-hidden="true">
+              {active}
+            </span>
+          )}
         </Action>
       </form>
-      <ChipGroup
-        label={t("searchScope")}
-        className={styles.searchScopes}
-        scrollStart
-      >
-        {scopeChoices.map((value) => (
-          <Chip
-            key={value}
-            focusId={`search-scope-${value}`}
-            selected={scope === value}
-            onClick={() => {
-              if (value !== scope) setDraft(applied);
-              setScope(value);
+      <div className={cx(styles.toolbar, styles.searchToolbar)}>
+        <ChipGroup label={t("searchScope")} scrollStart>
+          {scopeChoices.map((value) => (
+            <Chip
+              key={value}
+              focusId={`search-scope-${value}`}
+              selected={scope === value}
+              onClick={() => setScope(value)}
+            >
+              {t(scopes[value])}
+            </Chip>
+          ))}
+        </ChipGroup>
+        {!open && (
+          <ActiveFilters
+            filters={filters}
+            scope={scope}
+            onChange={(next, focus) => {
+              setFilters(next);
+              setNextFocus({ id: focus });
             }}
-          >
-            {t(scopes[value])}
-          </Chip>
-        ))}
-      </ChipGroup>
+          />
+        )}
+      </div>
       {open && (
         <SearchFilters
-          key={scope}
           provider={provider}
           scope={scope}
-          draft={draft}
-          setDraft={setDraft}
-          onApply={apply}
+          filters={filters}
+          onChange={setFilters}
           onClose={closeFilters}
         />
       )}
       {scope !== "channels" &&
         !word &&
         (debounced || (!showVideo && !showChannels && !open)) && (
-          <p className={styles.hint}>{t("queryHint")}</p>
+          <p className={styles.hint}>
+            {t("queryHint")}
+            {scope === "all" && ` ${t("queryHintChannels")}`}
+          </p>
         )}
+      {idle && (
+        <SearchShortcuts
+          provider={provider}
+          scope={scope}
+          onPick={(field, option) => {
+            setFilters({
+              ...emptyFilters,
+              choices: { [field]: [option] },
+            });
+            setNextFocus({ id: `search-active-${field}` });
+          }}
+        />
+      )}
       {showChannels && (
         <ChannelResults
           key={JSON.stringify([debounced, channel])}

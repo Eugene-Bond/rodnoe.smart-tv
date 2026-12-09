@@ -247,7 +247,7 @@ test("the guide browses dates and opens live or upcoming programme details", asy
   await expect(upcoming).toBeFocused();
 });
 
-test("search combines provider filters and restores keyboard focus after applying them", async ({
+test("search applies provider filters instantly and restores keyboard focus", async ({
   page,
 }) => {
   await page.setViewportSize({ width: 806, height: 454 });
@@ -263,8 +263,10 @@ test("search combines provider filters and restores keyboard focus after applyin
   await expect(type).toHaveCSS("background-color", "rgb(255, 255, 255)");
   await expect(type).toHaveCSS("outline-style", "solid");
   await expect(
-    page.getByRole("region", { name: "Video filters" }).getByRole("textbox"),
-  ).toHaveCount(2);
+    page.getByRole("region", { name: "Video filters" }).getByRole("button", {
+      name: /^Release year/,
+    }),
+  ).toBeVisible();
   const genres = page.getByRole("button", { name: /^Genre/ });
   await page.keyboard.press("ArrowRight");
   await expect(genres).toBeFocused();
@@ -293,23 +295,36 @@ test("search combines provider filters and restores keyboard focus after applyin
   await genrePicker.getByRole("button", { name: "Documentary" }).click();
   await page.keyboard.press("Escape");
   await expect(genres).toBeFocused();
-  await expect(genres).toContainText("2 selected");
+  await expect(genres).toContainText("Adventure, Documentary");
   await page.keyboard.press("Enter");
   await expect(adventure).toBeFocused();
   await page.keyboard.press("Escape");
-  await page.getByRole("button", { name: /^Country/ }).click();
+  const country = page.getByRole("button", { name: /^Country/ });
+  await country.click();
   await page.getByRole("button", { name: "Canada", exact: true }).click();
+  await expect(country).toBeFocused();
+  await expect(country).toContainText("Canada");
+  const year = page.getByRole("button", { name: /^Release year/ });
+  await year.click();
   await page.getByLabel("From year").fill("2026");
   await page.getByLabel("To year").fill("2025");
-  const apply = page.getByRole("button", { name: "Apply filters" });
-  await apply.click();
+  const setYears = page.getByRole("button", { name: "Use these years" });
+  await setYears.click();
   await expect(page.getByRole("alert")).toHaveText(
     "Enter four-digit years in ascending order.",
   );
   await expect(page.getByLabel("From year")).toBeFocused();
   await page.getByLabel("From year").fill("2025");
-  await apply.click();
+  await setYears.click();
+  await expect(year).toBeFocused();
+  await expect(year).toContainText("2025");
+  await page.keyboard.press("Escape");
   await expect(filters).toBeFocused();
+  await expect(filters).toHaveAccessibleName("Filters (3)");
+  const active = page.getByRole("group", { name: "Active filters" });
+  await expect(
+    active.getByRole("button", { name: "Remove filter Country: Canada" }),
+  ).toBeVisible();
   const videos = page.getByRole("region", { name: "Video results" });
   await expect(
     videos.getByRole("button", { name: /Where the Earth Rises/ }),
@@ -322,7 +337,8 @@ test("search combines provider filters and restores keyboard focus after applyin
   await filters.click();
   await page.getByRole("button", { name: /^Audio language/ }).click();
   await page.getByRole("button", { name: "English", exact: true }).click();
-  await apply.click();
+  await page.getByRole("button", { name: "Show results" }).click();
+  await expect(filters).toBeFocused();
   const channels = page.getByRole("region", { name: "Channels" });
   await expect(
     channels.getByRole("button", { name: "Watch Terra" }),
@@ -340,6 +356,55 @@ test("search combines provider filters and restores keyboard focus after applyin
   await filters.click();
   await page.getByRole("button", { name: "Reset filters" }).click();
   await expect(filters).toHaveText("Filters");
+  await expect(page.getByRole("button", { name: "Reset filters" })).toHaveCount(
+    0,
+  );
+});
+
+test("search shortcuts browse without typing and active filters stay removable", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 806, height: 454 });
+  await page.goto("/");
+  await nav(page, "Search").click();
+  const genres = page.getByRole("group", { name: "Browse by genre" });
+  await genres.getByRole("button", { name: "Drama", exact: true }).focus();
+  await page.keyboard.press("Enter");
+  const drama = page.getByRole("button", {
+    name: "Remove filter Genre: Drama",
+  });
+  await expect(drama).toBeFocused();
+  await expect(genres).toHaveCount(0);
+  const videos = page.getByRole("region", { name: "Video results" });
+  await expect(
+    videos.getByRole("button", { name: /A Quiet Shore/ }),
+  ).toBeVisible();
+
+  const filters = page.getByRole("button", { name: /^Filters/ });
+  await filters.click();
+  const year = page.getByRole("button", { name: /^Release year/ });
+  await year.click();
+  await expect(
+    page.getByRole("button", { name: "Any", exact: true }),
+  ).toBeFocused();
+  await page.getByRole("button", { name: "2020s", exact: true }).click();
+  await expect(year).toBeFocused();
+  await expect(year).toContainText("2020s");
+  await page.keyboard.press("Escape");
+  await expect(filters).toBeFocused();
+  const decade = page.getByRole("button", {
+    name: "Remove filter Release year: 2020s",
+  });
+  await expect(decade).toBeVisible();
+
+  await drama.focus();
+  await page.keyboard.press("Enter");
+  await expect(decade).toBeFocused();
+  await expect(drama).toHaveCount(0);
+  await page.keyboard.press("Enter");
+  await expect(filters).toBeFocused();
+  await expect(filters).toHaveText("Filters");
+  await expect(genres).toBeVisible();
 });
 
 test("catalogue search, series episodes, resume, watchlist, and demo sign-in", async ({
