@@ -1,5 +1,16 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+import { de } from "./locales/de";
+import { uk } from "./locales/uk";
+
+export const appLanguages = [
+  ["en", "English"],
+  ["ru", "Русский"],
+  ["uk", "Українська"],
+  ["de", "Deutsch"],
+] as const;
+
+type Locale = (typeof appLanguages)[number][0];
 
 const en = {
   home: "Home",
@@ -226,7 +237,9 @@ const en = {
   nextChannel: "Next channel",
 };
 
-const ru: Record<keyof typeof en, string> = {
+export type Translation = Record<keyof typeof en, string>;
+
+const ru: Translation = {
   home: "Главная",
   live: "Телеканалы",
   guide: "Телепрограмма",
@@ -451,14 +464,23 @@ const ru: Record<keyof typeof en, string> = {
   nextChannel: "Следующий канал",
 };
 
-let language = "en";
+const resources = {
+  en: { translation: en },
+  ru: { translation: ru },
+  uk: { translation: uk },
+  de: { translation: de },
+} satisfies Record<Locale, { translation: Translation }>;
+
+let language: Locale = "en";
 try {
-  if (localStorage.getItem("rodnoe.locale") === "ru") language = "ru";
+  const saved = localStorage.getItem("rodnoe.locale");
+  language = appLanguages.find(([locale]) => locale === saved)?.[0] ?? "en";
 } catch {
   /* Use the default language. */
 }
 void i18n.use(initReactI18next).init({
-  resources: { en: { translation: en }, ru: { translation: ru } },
+  resources,
+  supportedLngs: appLanguages.map(([locale]) => locale),
   lng: language,
   fallbackLng: "en",
   initAsync: false,

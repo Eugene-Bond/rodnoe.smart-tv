@@ -34,7 +34,6 @@ export function livePlayback(channel: Channel): Playback {
   return {
     content: {
       kind: "other",
-      genre: "Live TV",
       id: channel.id,
       title: channel.title,
       image: channel.image,

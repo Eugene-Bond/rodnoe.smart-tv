@@ -46,6 +46,7 @@ import {
   FocusInput,
   FocusScope,
   focusElement,
+  LanguagePicker,
   PinUnlocked,
   Status,
 } from "./components";
@@ -356,6 +357,9 @@ function Login({
             {t(busy ? "loading" : "signIn")}
           </Action>
           {error ? <Status error={error} /> : null}
+          <div className={styles.loginLanguage}>
+            <LanguagePicker />
+          </div>
         </form>
       </div>
     </main>

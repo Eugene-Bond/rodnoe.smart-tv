@@ -31,6 +31,7 @@ import {
   type Channel,
   type Content,
 } from "../../../packages/provider-core";
+import { appLanguages } from "./i18n";
 import { useApp, type Ambient } from "./state";
 import styles from "./tv.module.css";
 
@@ -177,6 +178,25 @@ export function ChipGroup({
     >
       {children}
     </div>
+  );
+}
+
+export function LanguagePicker() {
+  const { t, i18n } = useTranslation();
+  return (
+    <ChipGroup label={t("language")} className={styles.languageChoices}>
+      {appLanguages.map(([locale, label]) => (
+        <Chip
+          key={locale}
+          focusId={`lang-${locale}`}
+          lang={locale}
+          selected={i18n.language === locale}
+          onClick={() => void i18n.changeLanguage(locale)}
+        >
+          {label}
+        </Chip>
+      ))}
+    </ChipGroup>
   );
 }
 

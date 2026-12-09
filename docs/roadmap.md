@@ -12,3 +12,4 @@
 10. Verify the one-time and three-hour PIN unlock choices, status indicator, expiry after standby, and Settings reset on Fire TV, Android TV, and webOS using a remote.
 11. Verify saved sign-in restoration after an in-place upgrade on Android TV and session renewal on Fire TV and Android TV.
 12. Verify the app icon and banner in the Android TV and Fire TV launchers and the LG webOS app ribbon after an in-place update.
+13. Verify Ukrainian and German language selection with a remote and check label fit on the physical TV builds.

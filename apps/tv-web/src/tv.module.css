@@ -418,6 +418,16 @@
 .chips > * + * {
   margin-left: 0.55rem;
 }
+.languageChoices {
+  flex-wrap: wrap;
+  overflow: visible;
+  margin: -0.3rem;
+  padding: 0;
+}
+.languageChoices > *,
+.languageChoices > * + * {
+  margin: 0.3rem;
+}
 .chip {
   min-height: 2.45rem;
   padding: 0 1.1rem;
@@ -2354,6 +2364,9 @@
 .loginPanel > .action {
   width: 100%;
   margin-top: 0.7rem;
+}
+.loginLanguage {
+  margin-top: 1.25rem;
 }
 .loginRestoring {
   display: flex;

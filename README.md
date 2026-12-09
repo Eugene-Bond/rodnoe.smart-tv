@@ -2,6 +2,8 @@
 
 A client-side TV and OTT app for desktop browsers, Android TV, Google TV, and LG webOS. It uses the official Rodnoe.TV / FILE-TELEPORT API and plays media directly from each viewer’s device. Hosting the browser version only requires a static HTTPS site.
 
+Choose English, Russian, Ukrainian, or German on the sign-in screen or under **Settings → Language**.
+
 ## Screenshots
 
 Captured on Fire TV with the English interface. Channels, programme schedules, and on-demand titles and artwork use fictional examples.

@@ -535,6 +535,52 @@ test("playback error can resolve a fresh stream", async ({ page }) => {
   await expect(page.getByRole("button", { name: "Back" })).toBeFocused();
 });
 
+test("German and Ukrainian can be selected before and after sign-in", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 960, height: 540 });
+  await page.goto("/");
+  await nav(page, "Settings").click();
+  const german = page.getByRole("button", { name: "Deutsch", exact: true });
+  await german.focus();
+  await page.keyboard.press("Enter");
+  await expect(german).toBeFocused();
+  await expect(german).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  await nav(page, "Suche").click();
+  await expect(
+    page.getByRole("searchbox", { name: "Nach Titeln oder Sendern suchen" }),
+  ).toBeVisible();
+
+  await page.reload();
+  await expect(page.locator("html")).toHaveAttribute("lang", "de");
+  await expect(
+    page.getByRole("heading", { name: "Lighthouse at the Edge" }),
+  ).toBeVisible();
+  await nav(page, "Einstellungen").click();
+  await page.getByRole("button", { name: "Abmelden" }).click();
+  await expect(page.getByLabel("Benutzername")).toBeFocused();
+  const ukrainian = page.getByRole("button", {
+    name: "Українська",
+    exact: true,
+  });
+  await ukrainian.focus();
+  await page.keyboard.press("Enter");
+  await expect(ukrainian).toBeFocused();
+  await expect(ukrainian).toHaveAttribute("aria-pressed", "true");
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk");
+  await page.getByLabel("Ім’я користувача").fill("demo");
+  await page.getByLabel("Пароль", { exact: true }).fill("demo");
+  await page.getByRole("button", { name: "Увійти" }).click();
+  await expect(nav(page, "Головна")).toBeFocused();
+
+  await page.goto("/?scenario=network");
+  await expect(page.locator("html")).toHaveAttribute("lang", "uk");
+  await expect(page.getByRole("alert").first()).toContainText(
+    "Не вдалося зв’язатися з провайдером",
+  );
+});
+
 test("the appearance skin applies instantly and persists on this device", async ({
   page,
 }) => {

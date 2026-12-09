@@ -44,6 +44,7 @@ import {
   cx,
   FocusButton,
   focusElement,
+  LanguagePicker,
   ProgressBar,
   Row,
   Skeleton,
@@ -58,7 +59,6 @@ import styles from "./tv.module.css";
 
 export const channelsKey = ["channels"] as const;
 export const favoritesKey = ["favorites", "channel"] as const;
-const mediaContext = { genre: "Live TV", kind: "other" } as const;
 
 export function openChannel(channel: Channel, focus: string) {
   useApp
@@ -258,7 +258,11 @@ export function Home({
               <ContentCard
                 key={`${item.content.id}:${index}`}
                 id={`home-resume-${index}`}
-                item={item.content}
+                item={
+                  item.request.kind === "archive"
+                    ? { ...item.content, genre: t("live") }
+                    : item.content
+                }
                 progress={item.position / item.duration}
                 onClick={() =>
                   useApp.getState().open(
@@ -440,7 +444,7 @@ function openArchive(program: Program, channel: Channel, focus: string) {
       kind: "play",
       playback: {
         content: {
-          ...mediaContext,
+          kind: "other",
           id: program.id,
           title: program.title,
           description: program.description,
@@ -1178,7 +1182,11 @@ export function LibraryPage({ provider }: { provider: Provider }) {
           {progress.map((item, index) => (
             <ContentCard
               key={`${item.content.id}:${index}`}
-              item={item.content}
+              item={
+                item.request.kind === "archive"
+                  ? { ...item.content, genre: t("live") }
+                  : item.content
+              }
               id={`history-${index}`}
               progress={item.position / item.duration}
               onClick={() =>
@@ -1311,18 +1319,7 @@ export function Settings({
       <Appearance />
       <section className={styles.settingsSection}>
         <h2>{t("language")}</h2>
-        <ChipGroup label={t("language")}>
-          {["en", "ru"].map((locale) => (
-            <Chip
-              key={locale}
-              focusId={`lang-${locale}`}
-              selected={i18n.language === locale}
-              onClick={() => void i18n.changeLanguage(locale)}
-            >
-              {locale === "en" ? "English" : "Русский"}
-            </Chip>
-          ))}
-        </ChipGroup>
+        <LanguagePicker />
       </section>
       {settings.data?.servers.length ? (
         <section className={styles.settingsSection}>
