@@ -1299,9 +1299,6 @@
   justify-content: flex-end;
   margin-top: 1.2rem;
 }
-.guidePaging > * + * {
-  margin-left: 0.6rem;
-}
 
 /* ---------- Archive ---------- */
 

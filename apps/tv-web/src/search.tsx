@@ -24,6 +24,7 @@ import type {
 } from "../../../packages/provider-core";
 import {
   Action,
+  CardGrid,
   ChannelCard,
   Chip,
   ChipGroup,
@@ -747,6 +748,8 @@ function SearchShortcuts({
   );
 }
 
+const channelResultPageSize = 12;
+
 function ChannelResults({
   provider,
   term,
@@ -761,7 +764,7 @@ function ChannelResults({
   compact: boolean;
 }) {
   const { t } = useTranslation();
-  const [limit, setLimit] = useState(12);
+  const [limit, setLimit] = useState(channelResultPageSize);
   const [nextFocus, setNextFocus] = useState<string>();
   const query = useQuery({
     queryKey:
@@ -784,9 +787,13 @@ function ChannelResults({
   const loadMore = () => {
     const next = items[limit];
     if (!next) return;
-    setLimit(limit + 12);
+    setLimit(limit + channelResultPageSize);
     setNextFocus(`search-channel-${next.id}`);
   };
+  const append =
+    items.length > limit
+      ? () => setLimit(limit + channelResultPageSize)
+      : undefined;
   if (compact && !query.error && items.length === 0) return null;
   const cards = items
     .slice(0, limit)
@@ -798,7 +805,7 @@ function ChannelResults({
         onClick={() => openChannel(channel, `search-channel-${channel.id}`)}
       />
     ));
-  const more = items.length > limit && (
+  const more = append && (
     <Action
       focusId="search-channels-more"
       className={compact ? undefined : styles.loadMore}
@@ -811,7 +818,7 @@ function ChannelResults({
   );
   if (compact && !query.error)
     return (
-      <Row title={t("searchChannels")} extra={more}>
+      <Row title={t("searchChannels")} extra={more} onEndFocus={append}>
         {cards}
       </Row>
     );
@@ -835,7 +842,7 @@ function ChannelResults({
           retry={query.error ? () => void query.refetch() : undefined}
         />
       ) : (
-        <div className={styles.grid}>{cards}</div>
+        <CardGrid onEndFocus={append}>{cards}</CardGrid>
       )}
       {more}
     </section>

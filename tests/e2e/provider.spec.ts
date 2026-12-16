@@ -152,3 +152,71 @@ test("the subscriber build calls the official API directly and displays programm
   expect(commands).toContain("get_url_movie");
   expect(insecureStreamRequested).toBe(false);
 });
+
+test("a slow catalogue page retains focus and requests the next page once", async ({
+  context,
+  page,
+}) => {
+  const movies = Array.from({ length: 28 }, (_, index) => ({
+    id: `movie-${index}`,
+    type: "1",
+    title: `Fixture movie ${index + 1}`,
+  }));
+  let releasePage!: () => void;
+  const pageReady = new Promise<void>((resolve) => {
+    releasePage = resolve;
+  });
+  let pageRequests = 0;
+  await context.route(`${endpoint}**`, async (route) => {
+    const request = route.request();
+    const command = request.url().slice(endpoint.length);
+    const fields = new URLSearchParams(request.postData() ?? "");
+    const next = command === "get_list_movie" && fields.get("page") === "2";
+    if (next) {
+      pageRequests += 1;
+      await pageReady;
+    }
+    const response: Record<string, unknown> = {
+      login: { sid: "synthetic-session" },
+      get_account_info: { account: { name: "Test subscription" } },
+      get_channels_tv: { channels: [], groups: [] },
+      get_genre_movie: { groups: [] },
+      get_list_movie: {
+        count: movies.length,
+        groups: next ? movies.slice(24) : movies.slice(0, 24),
+      },
+    };
+    await route.fulfill({
+      headers: { "Access-Control-Allow-Origin": frontend },
+      json: response[command] ?? { message: "OK" },
+    });
+  });
+
+  await page.setViewportSize({ width: 806, height: 454 });
+  await page.goto(frontend);
+  await page.getByLabel("Username").fill("fixture-only");
+  await page.getByLabel("Password").fill("fixture-only-password");
+  await page.getByRole("button", { name: "Sign in" }).click();
+  await page
+    .getByRole("complementary")
+    .getByRole("button", { name: "Movies" })
+    .click();
+  const titles = page.locator(
+    'button[data-item][data-focus-id^="item-movies-"]',
+  );
+  await expect(titles).toHaveCount(24);
+  const last = titles.nth(23);
+  try {
+    await last.focus();
+    await expect.poll(() => pageRequests).toBe(1);
+    await expect(page.getByRole("button", { name: /Loading/ })).toBeDisabled();
+    await page.keyboard.press("ArrowDown");
+    await expect(last).toBeFocused();
+    await expect(titles).toHaveCount(24);
+  } finally {
+    releasePage();
+  }
+  await expect(titles).toHaveCount(28);
+  await expect(last).toBeFocused();
+  expect(pageRequests).toBe(1);
+});

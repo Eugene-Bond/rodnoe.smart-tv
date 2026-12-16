@@ -1,7 +1,29 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 
 const nav = (page: Page, name: string) =>
   page.getByRole("complementary").getByRole("button", { name, exact: true });
+
+async function gridColumns(items: Locator) {
+  return items
+    .first()
+    .evaluate(
+      (card) =>
+        getComputedStyle(card.parentElement!).gridTemplateColumns.split(" ")
+          .length,
+    );
+}
+
+async function scrollIntoNextBatch(page: Page, items: Locator, count: number) {
+  await expect(items).toHaveCount(count);
+  const columns = await gridColumns(items);
+  const lastRow = Math.floor((count - 1) / columns) * columns;
+  const current = items.nth(lastRow);
+  await items.nth(lastRow - columns).focus();
+  await expect(items).toHaveCount(count);
+  await page.keyboard.press("ArrowDown");
+  await expect(current).toBeFocused();
+  return { current, nextRow: items.nth(lastRow + columns) };
+}
 
 async function waitForVideo(page: Page) {
   await expect(page.locator("video")).toHaveCount(1);
@@ -120,28 +142,18 @@ for (const viewport of [
     await nav(page, "Live TV").click();
     const channels = page.locator('button[data-item][data-focus-id^="live-"]');
     await expect(channels).toHaveCount(24);
-    const columns = await channels
-      .first()
-      .evaluate(
-        (card) =>
-          getComputedStyle(card.parentElement!).gridTemplateColumns.split(" ")
-            .length,
-      );
-
     for (let count = 24; count <= 240; count += 24) {
-      const lastRow = Math.floor((count - 1) / columns) * columns;
-      const previousRow = channels.nth(lastRow - columns);
-      const current = channels.nth(lastRow);
-      await previousRow.focus();
-      await expect(channels).toHaveCount(count);
-
-      await page.keyboard.press("ArrowDown");
+      const { current, nextRow } = await scrollIntoNextBatch(
+        page,
+        channels,
+        count,
+      );
       await expect(channels).toHaveCount(Math.min(count + 24, 246));
       await expect(current).toBeFocused();
       await expect(current).toBeInViewport({ ratio: 1 });
 
       await page.keyboard.press("ArrowDown");
-      await expect(channels.nth(lastRow + columns)).toBeFocused();
+      await expect(nextRow).toBeFocused();
     }
 
     await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
@@ -161,15 +173,15 @@ test("a catalogue page and its detail view keep visible focus after scrolling", 
   const titles = page.locator(
     'button[data-item][data-focus-id^="item-movies-"]',
   );
-  await expect(titles).toHaveCount(24);
-  await more.focus();
-  await more.press("ArrowDown");
-  const firstNew = titles.nth(24);
-  await expect(firstNew).toBeFocused();
-  await expect(firstNew).toBeInViewport({ ratio: 1 });
+  const { current, nextRow } = await scrollIntoNextBatch(page, titles, 24);
+  await expect(titles).toHaveCount(34);
+  await expect(current).toBeFocused();
   await expect(more).toHaveCount(0);
+  await page.keyboard.press("ArrowDown");
+  await expect(nextRow).toBeFocused();
+  await expect(nextRow).toBeInViewport({ ratio: 1 });
 
-  await firstNew.press("Enter");
+  await nextRow.press("Enter");
   const overlay = page.locator('[data-focus-scroll="overlay"]');
   await expect(overlay.getByRole("button", { name: "Back" })).toBeFocused();
   await expect(overlay.getByRole("button", { name: "Back" })).toBeInViewport({
@@ -185,8 +197,8 @@ test("a catalogue page and its detail view keep visible focus after scrolling", 
     0, 0,
   ]);
   await page.keyboard.press("Escape");
-  await expect(firstNew).toBeFocused();
-  await expect(firstNew).toBeInViewport({ ratio: 1 });
+  await expect(nextRow).toBeFocused();
+  await expect(nextRow).toBeInViewport({ ratio: 1 });
 });
 
 test("live favorites, channel switching and archive playback", async ({
@@ -287,6 +299,88 @@ test("the guide browses dates and opens live or upcoming programme details", asy
   ).toHaveCount(0);
   await page.keyboard.press("Escape");
   await expect(upcoming).toBeFocused();
+});
+
+test("the guide appends channel schedules from the last focused row", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 806, height: 454 });
+  await page.goto("/?scenario=large");
+  await nav(page, "TV Guide").click();
+  const channels = page.locator(
+    'button[data-focus-id^="guide-channel-"][aria-label]',
+  );
+  await expect(channels).toHaveCount(8);
+  await channels.nth(6).focus();
+  await page.keyboard.press("ArrowDown");
+  await expect(channels).toHaveCount(16);
+  await expect(channels.nth(7)).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(channels.nth(8)).toBeFocused();
+
+  const programme = channels
+    .nth(15)
+    .locator("..")
+    .getByRole("button", { name: /Live now/ });
+  await programme.focus();
+  await expect(channels).toHaveCount(24);
+  await expect(programme).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(
+    channels
+      .nth(16)
+      .locator("..")
+      .getByRole("button", { name: /Live now/ }),
+  ).toBeFocused();
+  await expect(
+    channels
+      .nth(23)
+      .locator("..")
+      .getByRole("button", { name: /Live now/ }),
+  ).toBeVisible();
+});
+
+test("search appends channel results in both the shelf and the grid", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 806, height: 454 });
+  await page.goto("/?scenario=large");
+  await nav(page, "Search").click();
+  await page.getByRole("searchbox").fill("Terra");
+  const channels = page
+    .getByRole("region", { name: "Channels" })
+    .locator('button[data-item][data-focus-id^="search-channel-"]');
+  await expect(channels).toHaveCount(12);
+  await channels.nth(10).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(channels).toHaveCount(24);
+  await expect(channels.nth(11)).toBeFocused();
+  await page.keyboard.press("ArrowRight");
+  await expect(channels.nth(12)).toBeFocused();
+
+  await page.getByRole("button", { name: "Channels", exact: true }).click();
+  const { current, nextRow } = await scrollIntoNextBatch(page, channels, 24);
+  await expect(channels).toHaveCount(36);
+  await expect(current).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(nextRow).toBeFocused();
+});
+
+test("search appends more video results while retaining focus", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 806, height: 454 });
+  await page.goto("/?scenario=large");
+  await nav(page, "Search").click();
+  await page.getByRole("searchbox").fill("Catalogue movie");
+  const titles = page
+    .getByRole("region", { name: "Video results" })
+    .locator("button[data-item]");
+  const { current, nextRow } = await scrollIntoNextBatch(page, titles, 24);
+  await expect(titles).toHaveCount(28);
+  await expect(current).toBeFocused();
+  await page.keyboard.press("ArrowDown");
+  await expect(nextRow).toBeFocused();
 });
 
 test("search applies provider filters instantly and restores keyboard focus", async ({

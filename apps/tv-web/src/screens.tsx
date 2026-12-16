@@ -3,6 +3,7 @@ import {
   useMutation,
   useQuery,
   useQueryClient,
+  type UseInfiniteQueryResult,
 } from "@tanstack/react-query";
 import {
   ArrowLeft,
@@ -17,7 +18,7 @@ import {
   Play,
   RotateCcw,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import type { Library } from "../../../packages/platform-core";
 import {
@@ -36,6 +37,7 @@ import {
 import {
   Action,
   Artwork,
+  CardGrid,
   ChannelCard,
   ChannelLogo,
   Chip,
@@ -368,6 +370,8 @@ export function Live({ provider }: { provider: Provider }) {
     setLimit(limit + livePageSize);
     setNextFocus(`live-${next.id}`);
   };
+  const append =
+    items.length > limit ? () => setLimit(limit + livePageSize) : undefined;
   return (
     <div className={styles.page}>
       <div className={styles.pageHead}>
@@ -405,20 +409,7 @@ export function Live({ provider }: { provider: Provider }) {
         />
       ) : (
         <>
-          <div
-            className={styles.grid}
-            onFocus={(event) => {
-              const card = event.target;
-              const last = event.currentTarget.lastElementChild;
-              if (
-                items.length > limit &&
-                card instanceof HTMLButtonElement &&
-                last instanceof HTMLButtonElement &&
-                card.offsetTop === last.offsetTop
-              )
-                setLimit(limit + livePageSize);
-            }}
-          >
+          <CardGrid onEndFocus={append}>
             {items.slice(0, limit).map((channel) => (
               <ChannelCard
                 channel={channel}
@@ -427,8 +418,8 @@ export function Live({ provider }: { provider: Provider }) {
                 onClick={() => openChannel(channel, `live-${channel.id}`)}
               />
             ))}
-          </div>
-          {items.length > limit && (
+          </CardGrid>
+          {append && (
             <Action
               focusId="more-channel"
               className={styles.loadMore}
@@ -577,13 +568,69 @@ function startOfDay(time: number) {
   return date.getTime();
 }
 
+type PageQuery = Pick<
+  UseInfiniteQueryResult,
+  | "data"
+  | "fetchNextPage"
+  | "hasNextPage"
+  | "isFetching"
+  | "isFetchingNextPage"
+  | "isFetchNextPageError"
+>;
+
+function usePageNavigation(
+  query: PageQuery,
+  items: { id: string }[],
+  focusPrefix: string,
+  moreId: string,
+) {
+  const pendingPage = useRef<{ data: unknown; count: number }>(undefined);
+  const { data, hasNextPage, isFetchingNextPage, isFetchNextPageError } = query;
+  useEffect(() => {
+    const previous = pendingPage.current;
+    if (!previous || isFetchingNextPage) return;
+    if (data === previous.data && !isFetchNextPageError) return;
+    pendingPage.current = undefined;
+    const active = document.activeElement;
+    if (
+      active !== document.body &&
+      active?.getAttribute("data-focus-id") !== moreId
+    )
+      return;
+    const next = isFetchNextPageError
+      ? undefined
+      : (items[previous.count] ??
+        (!hasNextPage ? items[items.length - 1] : undefined));
+    focusElement(next ? `${focusPrefix}-${next.id}` : moreId);
+  }, [
+    data,
+    focusPrefix,
+    hasNextPage,
+    isFetchingNextPage,
+    isFetchNextPageError,
+    items,
+    moreId,
+  ]);
+
+  const fetchNext = (moveFocus: boolean) => {
+    if (!hasNextPage || query.isFetching || pendingPage.current) return;
+    if (moveFocus) pendingPage.current = { data, count: items.length };
+    void query.fetchNextPage({ cancelRefetch: false });
+  };
+  return {
+    onEndFocus:
+      hasNextPage && !isFetchNextPageError ? () => fetchNext(false) : undefined,
+    loadMore: () => fetchNext(true),
+  };
+}
+
 const guidePage = 8;
+const guideMoreId = "guide-channel-more";
 
 export function Guide({ provider }: { provider: Provider }) {
   const { t, i18n } = useTranslation();
   const initialStart = () => Math.floor(Date.now() / HOUR) * HOUR - HOUR;
   const [windowStart, setWindowStart] = useState(initialStart);
-  const [page, setPage] = useState(0);
   const [preview, setPreview] = useState<{
     program?: Program;
     channel: Channel;
@@ -599,25 +646,50 @@ export function Guide({ provider }: { provider: Provider }) {
   const windowEnd = windowStart + windowSize * HOUR;
   const percent = (time: number) =>
     (100 * (time - windowStart)) / (windowEnd - windowStart);
-  const channelWindow = items.slice(page * guidePage, (page + 1) * guidePage);
-  const channelIds = channelWindow.map((channel) => channel.id);
-  const schedule = useQuery({
+  const channelIds = items.map((channel) => channel.id);
+  const schedule = useInfiniteQuery({
     queryKey: ["guide", channelIds, windowStart, windowSize],
     enabled: channelIds.length > 0,
-    queryFn: ({ signal }) =>
+    initialPageParam: 0,
+    queryFn: ({ signal, pageParam }) =>
       provider.guide(
-        { channelIds, start: windowStart, end: windowEnd },
+        {
+          channelIds: channelIds.slice(pageParam, pageParam + guidePage),
+          start: windowStart,
+          end: windowEnd,
+        },
         signal,
       ),
+    getNextPageParam: (_last, _pages, offset) =>
+      offset + guidePage < channelIds.length ? offset + guidePage : undefined,
     staleTime: 60_000,
   });
+  const channelWindow = items.slice(
+    0,
+    (schedule.data?.pages.length ?? 0) * guidePage,
+  );
+  const { onEndFocus, loadMore } = usePageNavigation(
+    schedule,
+    channelWindow,
+    "guide-channel",
+    guideMoreId,
+  );
+  const programsByChannel = useMemo(() => {
+    const result = new Map<string, Program[]>();
+    for (const programs of schedule.data?.pages ?? []) {
+      for (const program of programs) {
+        if (program.end <= windowStart || program.start >= windowEnd) continue;
+        const entries = result.get(program.channelId);
+        if (entries) entries.push(program);
+        else result.set(program.channelId, [program]);
+      }
+    }
+    return result;
+  }, [schedule.data, windowStart, windowEnd]);
   const programsFor = (channel: Channel) =>
-    (schedule.data ?? []).filter(
-      (program) =>
-        program.channelId === channel.id &&
-        program.end > windowStart &&
-        program.start < windowEnd,
-    );
+    programsByChannel.get(channel.id) ?? [];
+  const initialError =
+    channels.error ?? (!schedule.data ? schedule.error : null);
   const shown =
     preview ??
     (channelWindow[0]
@@ -688,9 +760,9 @@ export function Guide({ provider }: { provider: Provider }) {
           </Action>
         </div>
       </div>
-      {channels.error || schedule.error ? (
+      {initialError ? (
         <Status
-          error={channels.error ?? schedule.error}
+          error={initialError}
           retry={() =>
             void (channels.error ? channels.refetch() : schedule.refetch())
           }
@@ -748,7 +820,34 @@ export function Guide({ provider }: { provider: Provider }) {
               )}
             </div>
           </div>
-          <div className={styles.guide}>
+          <div
+            className={styles.guide}
+            onFocus={
+              onEndFocus &&
+              ((event) => {
+                if (
+                  event.currentTarget.lastElementChild?.contains(event.target)
+                )
+                  onEndFocus();
+              })
+            }
+            onKeyDown={
+              schedule.isFetchingNextPage
+                ? (event) => {
+                    if (
+                      event.key === "ArrowDown" &&
+                      event.target instanceof Node &&
+                      event.currentTarget.lastElementChild?.contains(
+                        event.target,
+                      )
+                    ) {
+                      event.preventDefault();
+                      event.stopPropagation();
+                    }
+                  }
+                : undefined
+            }
+          >
             {channelWindow.map((channel) => {
               const entries = programsFor(channel);
               return (
@@ -836,23 +935,18 @@ export function Guide({ provider }: { provider: Provider }) {
           </div>
         </>
       )}
-      {items.length > guidePage && (
+      {channelWindow.length > 0 && schedule.error && (
+        <Status error={schedule.error} />
+      )}
+      {schedule.hasNextPage && (
         <div className={styles.guidePaging}>
           <Action
-            focusId="guide-channel-previous"
-            disabled={!page}
-            onClick={() => setPage((value) => value - 1)}
+            focusId={guideMoreId}
+            disabled={schedule.isFetchingNextPage}
+            onClick={loadMore}
+            onDown={loadMore}
           >
-            <ChevronLeft size={18} />
-            {t("previous")}
-          </Action>
-          <Action
-            focusId="guide-channel-next"
-            disabled={(page + 1) * guidePage >= items.length}
-            onClick={() => setPage((value) => value + 1)}
-          >
-            {t("next")}
-            <ChevronRight size={18} className={styles.iconAfter} />
+            {t(schedule.isFetchingNextPage ? "loading" : "moreResults")}
           </Action>
         </div>
       )}
@@ -1067,36 +1161,7 @@ export function Catalogue({
   ];
   const id = `item-${section ?? parentId ?? "results"}`;
   const moreId = `${id}-more`;
-  const pendingPage = useRef<{
-    data: typeof query.data;
-    count: number;
-  }>(undefined);
-  useEffect(() => {
-    const previous = pendingPage.current;
-    if (!previous || query.isFetchingNextPage) return;
-    if (query.data === previous.data && !query.isFetchNextPageError) return;
-    pendingPage.current = undefined;
-    if (query.isFetchNextPageError) return;
-    const active = document.activeElement as HTMLElement | null;
-    if (active !== document.body && active?.dataset.focusId !== moreId) return;
-    const firstNew = items[previous.count];
-    const next =
-      firstNew ?? (!query.hasNextPage ? items[items.length - 1] : undefined);
-    if (next) focusElement(`${id}-${next.id}`);
-  }, [
-    id,
-    items,
-    moreId,
-    query.data,
-    query.hasNextPage,
-    query.isFetchingNextPage,
-    query.isFetchNextPageError,
-  ]);
-  const loadMore = () => {
-    if (query.isFetching || pendingPage.current) return;
-    pendingPage.current = { data: query.data, count: items.length };
-    void query.fetchNextPage();
-  };
+  const { onEndFocus, loadMore } = usePageNavigation(query, items, id, moreId);
   const sortedGenres = (genres.data ?? [])
     .slice()
     .sort((first, second) => first.title.localeCompare(second.title));
@@ -1157,7 +1222,11 @@ export function Catalogue({
           retry={query.error ? () => void query.refetch() : undefined}
         />
       ) : (
-        <div className={cx(styles.grid, posters && styles.posterGrid)}>
+        <CardGrid
+          posters={posters}
+          onEndFocus={onEndFocus}
+          loadingNextPage={query.isFetchingNextPage}
+        >
           {items.map((item) => (
             <ContentCard
               key={item.id}
@@ -1167,14 +1236,14 @@ export function Catalogue({
               onClick={() => openDetails(item, `${id}-${item.id}`)}
             />
           ))}
-        </div>
+        </CardGrid>
       )}
       {items.length > 0 && query.error && <Status error={query.error} />}
       {query.hasNextPage && (
         <Action
           focusId={moreId}
           className={styles.loadMore}
-          aria-disabled={query.isFetching}
+          disabled={query.isFetchingNextPage}
           onClick={loadMore}
           onDown={loadMore}
         >

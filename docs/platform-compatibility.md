@@ -12,7 +12,7 @@ The shared interface supports English, Russian, Ukrainian, and German. The selec
 
 Long programme and card titles scroll while focused. Browser tests cover D-pad focus, title scrolling, and reduced motion. Verify readability and scrolling speed on physical TV builds.
 
-Live TV appends channels when focus reaches the last row and keeps the current channel focused. Browser tests cover repeated D-pad navigation across batches at TV and desktop viewport sizes. Physical remote verification is pending.
+Live TV, the TV Guide, catalogue grids, and Search append results when focus reaches the last row. Horizontal channel search results append when focus reaches the last card. Focus stays on the current channel, programme, or title while the new batch loads. Browser tests cover these paths. Live TV pagination was verified on Fire TV. Physical remote verification of the other views is pending.
 
 The app icon, in-app wordmark, and Android TV and Fire TV launcher banner use artwork from the [Rodnoe.TV website header](https://rodnoe.tv/wp-content/themes/rodnoe/images/logo4.png). Verify the updated icons and banner on physical TV launchers after an in-place update.
 

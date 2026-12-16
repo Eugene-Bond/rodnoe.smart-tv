@@ -503,18 +503,68 @@ export function ChannelCard({
   );
 }
 
+function isLastCardRow(target: EventTarget, grid: HTMLDivElement) {
+  const last = grid.lastElementChild;
+  return (
+    target instanceof HTMLButtonElement &&
+    last instanceof HTMLButtonElement &&
+    target.offsetTop === last.offsetTop
+  );
+}
+
+export function CardGrid({
+  children,
+  posters,
+  onEndFocus,
+  loadingNextPage,
+}: {
+  children: ReactNode;
+  posters?: boolean;
+  onEndFocus?: () => void;
+  loadingNextPage?: boolean;
+}) {
+  return (
+    <div
+      className={cx(styles.grid, posters && styles.posterGrid)}
+      onFocus={
+        onEndFocus &&
+        ((event) => {
+          if (isLastCardRow(event.target, event.currentTarget)) onEndFocus();
+        })
+      }
+      onKeyDown={
+        loadingNextPage
+          ? (event) => {
+              if (
+                event.key === "ArrowDown" &&
+                isLastCardRow(event.target, event.currentTarget)
+              ) {
+                event.preventDefault();
+                event.stopPropagation();
+              }
+            }
+          : undefined
+      }
+    >
+      {children}
+    </div>
+  );
+}
+
 export function Row({
   title,
   children,
   extra,
   live,
   posters,
+  onEndFocus,
 }: {
   title: string;
   children: ReactNode;
   extra?: ReactNode;
   live?: boolean;
   posters?: boolean;
+  onEndFocus?: () => void;
 }) {
   return (
     <section className={styles.shelf} aria-label={title}>
@@ -525,7 +575,17 @@ export function Row({
         </h2>
         {extra}
       </div>
-      <div className={cx(styles.row, posters && styles.posterRow)} data-row>
+      <div
+        className={cx(styles.row, posters && styles.posterRow)}
+        data-row
+        onFocus={
+          onEndFocus &&
+          ((event) => {
+            if (event.target === event.currentTarget.lastElementChild)
+              onEndFocus();
+          })
+        }
+      >
         {children}
       </div>
     </section>
