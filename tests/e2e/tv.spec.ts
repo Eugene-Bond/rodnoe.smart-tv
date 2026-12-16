@@ -97,7 +97,7 @@ test("Down and OK on load more focus the first added channel", async ({
   await nav(page, "Live TV").click();
   const more = page.getByRole("button", { name: "Load more" });
   const channels = page.locator('button[data-item][data-focus-id^="live-"]');
-  for (let count = 24; count <= 240; count += 24) {
+  for (const count of [24, 48]) {
     await expect(channels).toHaveCount(count);
     await more.focus();
     await expect(channels).toHaveCount(count);
@@ -106,8 +106,50 @@ test("Down and OK on load more focus the first added channel", async ({
     await expect(firstNew).toBeFocused();
     await expect(firstNew).toBeInViewport({ ratio: 1 });
   }
-  await expect(more).toHaveCount(0);
 });
+
+for (const viewport of [
+  { width: 806, height: 454 },
+  { width: 1440, height: 900 },
+]) {
+  test(`Live TV appends channels at the last focused row at ${viewport.width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize(viewport);
+    await page.goto("/?scenario=large");
+    await nav(page, "Live TV").click();
+    const channels = page.locator('button[data-item][data-focus-id^="live-"]');
+    await expect(channels).toHaveCount(24);
+    const columns = await channels
+      .first()
+      .evaluate(
+        (card) =>
+          getComputedStyle(card.parentElement!).gridTemplateColumns.split(" ")
+            .length,
+      );
+
+    for (let count = 24; count <= 240; count += 24) {
+      const lastRow = Math.floor((count - 1) / columns) * columns;
+      const previousRow = channels.nth(lastRow - columns);
+      const current = channels.nth(lastRow);
+      await previousRow.focus();
+      await expect(channels).toHaveCount(count);
+
+      await page.keyboard.press("ArrowDown");
+      await expect(channels).toHaveCount(Math.min(count + 24, 246));
+      await expect(current).toBeFocused();
+      await expect(current).toBeInViewport({ ratio: 1 });
+
+      await page.keyboard.press("ArrowDown");
+      await expect(channels.nth(lastRow + columns)).toBeFocused();
+    }
+
+    await expect(page.getByRole("button", { name: "Load more" })).toHaveCount(
+      0,
+    );
+    await expect(channels).toHaveCount(246);
+  });
+}
 
 test("a catalogue page and its detail view keep visible focus after scrolling", async ({
   page,

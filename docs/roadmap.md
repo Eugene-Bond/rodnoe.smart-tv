@@ -14,3 +14,4 @@
 12. Verify the app icon and banner in the Android TV and Fire TV launchers and the LG webOS app ribbon after an in-place update.
 13. Verify Ukrainian and German language selection with a remote and check label fit on the physical TV builds.
 14. Verify that long programme titles scroll legibly on focused cards when navigating with a physical remote.
+15. Verify that Live TV appends channels and retains focus across several batches with a physical remote.

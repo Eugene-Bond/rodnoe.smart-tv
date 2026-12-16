@@ -330,10 +330,12 @@ export function Home({
   );
 }
 
+const livePageSize = 24;
+
 export function Live({ provider }: { provider: Provider }) {
   const { t } = useTranslation();
   const [group, setGroup] = useState("all");
-  const [limit, setLimit] = useState(24);
+  const [limit, setLimit] = useState(livePageSize);
   const [nextFocus, setNextFocus] = useState<string>();
   useEffect(() => {
     if (nextFocus) focusElement(nextFocus, "more-channel");
@@ -363,7 +365,7 @@ export function Live({ provider }: { provider: Provider }) {
   const loadMore = () => {
     const next = items[limit];
     if (!next) return;
-    setLimit(limit + 24);
+    setLimit(limit + livePageSize);
     setNextFocus(`live-${next.id}`);
   };
   return (
@@ -385,7 +387,7 @@ export function Live({ provider }: { provider: Provider }) {
               selected={filter.id === group}
               onClick={() => {
                 setGroup(filter.id);
-                setLimit(24);
+                setLimit(livePageSize);
                 setNextFocus(undefined);
               }}
             >
@@ -403,7 +405,20 @@ export function Live({ provider }: { provider: Provider }) {
         />
       ) : (
         <>
-          <div className={styles.grid}>
+          <div
+            className={styles.grid}
+            onFocus={(event) => {
+              const card = event.target;
+              const last = event.currentTarget.lastElementChild;
+              if (
+                items.length > limit &&
+                card instanceof HTMLButtonElement &&
+                last instanceof HTMLButtonElement &&
+                card.offsetTop === last.offsetTop
+              )
+                setLimit(limit + livePageSize);
+            }}
+          >
             {items.slice(0, limit).map((channel) => (
               <ChannelCard
                 channel={channel}
