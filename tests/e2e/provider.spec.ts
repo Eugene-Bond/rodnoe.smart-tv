@@ -4,8 +4,10 @@ const frontend = "http://127.0.0.1:4174";
 const endpoint = "https://core.rodnoe.tv/iptv/api/v1/json/";
 const fixtureLogo =
   "https://xlink.ws/iptv/core/img/ico/tv/middle/fixture-tv.png";
+const programme =
+  'National Cup. "Northbridge United" vs. "Westport Athletic" · Round of 16';
 
-test("standalone subscriber build calls the official API directly using a session parameter", async ({
+test("the subscriber build calls the official API directly and displays programme titles", async ({
   context,
   page,
 }) => {
@@ -57,7 +59,21 @@ test("standalone subscriber build calls the official API directly using a sessio
         icons: {
           middle: "http://xlink.ws/iptv/core/img/ico/tv/middle/%ICON%.png",
         },
-        channels: [{ id: "channel-1", name: "Fixture TV", icon: "fixture-tv" }],
+        channels: [
+          {
+            id: "channel-1",
+            name: "Fixture TV",
+            icon: "fixture-tv",
+            epg: {
+              cur: {
+                begin: Math.floor(Date.now() / 1000) - 300,
+                end: Math.floor(Date.now() / 1000) + 3600,
+                title: programme.replace(/"/g, String.raw`\"`),
+              },
+            },
+          },
+          { id: "channel-2", name: "News" },
+        ],
         groups: [],
       },
       get_url_movie: {
@@ -96,6 +112,39 @@ test("standalone subscriber build calls the official API directly using a sessio
   );
   expect(browserStorage).not.toContain("synthetic-session");
   expect(browserStorage).not.toContain("fixture-only");
+
+  await page.setViewportSize({ width: 806, height: 454 });
+  const nav = page.getByRole("complementary");
+  await nav.getByRole("button", { name: "Live TV", exact: true }).click();
+  const longCard = page.getByRole("button", { name: "Watch Fixture TV" });
+  const shortCard = page.getByRole("button", { name: "Watch News" });
+  const longTitle = longCard.getByText(programme, { exact: true });
+  await expect(longTitle).toHaveCSS("animation-name", "none");
+  await shortCard.focus();
+  await expect(
+    shortCard.locator("strong").getByText("News", { exact: true }),
+  ).toHaveCSS("animation-name", "none");
+  await page.keyboard.press("ArrowLeft");
+  await expect(longCard).toBeFocused();
+  await expect(longTitle).toHaveCSS("animation-name", /scrollTitle/);
+  await expect
+    .poll(() =>
+      longTitle.evaluate((title) => title.getBoundingClientRect().left),
+    )
+    .toBeLessThan(
+      await longTitle.evaluate(
+        (title) => title.parentElement!.getBoundingClientRect().left,
+      ),
+    );
+  await page.keyboard.press("ArrowRight");
+  await expect(shortCard).toBeFocused();
+  await expect(longTitle).toHaveCSS("transform", "none");
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.keyboard.press("ArrowLeft");
+  await expect(longCard).toBeFocused();
+  await expect(longTitle).toHaveCSS("animation-name", "none");
+
+  await nav.getByRole("button", { name: "Home", exact: true }).click();
   await page.getByRole("button", { name: "Watch now" }).click();
   await expect(page.getByRole("alert")).toContainText(
     "Rodnoe.TV supplied an HTTP-only stream for this title.",

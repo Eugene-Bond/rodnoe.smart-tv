@@ -73,7 +73,11 @@ interface State {
   open(overlay: Overlay, returnFocus: string): void;
   back(): void;
   reset(): void;
-  loadLibrary(provider: string, account: Account): void;
+  loadLibrary(
+    provider: string,
+    account: Account,
+    normalizeContent?: (item: Content) => Content,
+  ): void;
   toggleWatchlist(content: Content): void;
   saveProgress(playback: Playback, position: number, duration: number): void;
   clearHistory(): void;
@@ -133,13 +137,21 @@ export const useApp = create<State>((set, get) => {
         ambient: undefined,
       });
     },
-    loadLibrary: (provider, account) => {
+    loadLibrary: (provider, account, normalizeContent) => {
       try {
         storage = libraryStorage(provider, account.id, localStorage);
       } catch {
         storage = undefined;
       }
-      set({ library: storage?.load() ?? emptyLibrary() });
+      const library = storage?.load() ?? emptyLibrary();
+      if (normalizeContent) {
+        library.watchlist = library.watchlist.map(normalizeContent);
+        library.progress = library.progress.map((entry) => ({
+          ...entry,
+          content: normalizeContent(entry.content),
+        }));
+      }
+      set({ library });
     },
     toggleWatchlist: (content) => {
       const library = get().library;

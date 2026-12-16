@@ -63,6 +63,19 @@ function list(value: unknown): unknown[] {
 
 const string = (value: unknown) =>
   typeof value === "string" && value.trim() ? value.trim() : undefined;
+// Some display fields still contain escaped quotes after JSON decoding.
+const displayText = (value: unknown) =>
+  string(value)?.replace(/\\+(["'])/g, "$1");
+
+export function normalizeRodnoeContentText(item: Content): Content {
+  return {
+    ...item,
+    title: displayText(item.title) ?? item.title,
+    description: displayText(item.description),
+    genre: displayText(item.genre),
+  };
+}
+
 const number = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value)
     ? value
@@ -83,7 +96,7 @@ function filterOptions(
   for (const raw of list(value)) {
     const option = object(raw);
     const optionId = id(option[key]);
-    const title = string(option.title ?? option.name) ?? optionId;
+    const title = displayText(option.title ?? option.name) ?? optionId;
     if (optionId && title && !options.has(optionId))
       options.set(optionId, { id: optionId, title });
   }
@@ -127,14 +140,14 @@ function program(raw: unknown, channelId: string): Program | undefined {
   const source = object(raw);
   const start = number(source.begin ?? source.start);
   const end = number(source.end);
-  const title = string(source.title);
+  const title = displayText(source.title);
   if (start === undefined || end === undefined || end <= start || !title)
     return undefined;
   return {
     id: `${channelId}:${start}`,
     channelId,
     title,
-    description: string(source.info),
+    description: displayText(source.info),
     start: start * 1000,
     end: end * 1000,
     archive: flag(source.has_archive),
@@ -191,7 +204,7 @@ function channels(response: WireObject, filtered = false): ChannelCatalogue {
         const parsed = itemSchema.safeParse(item);
         if (!parsed.success) return [];
         const source = parsed.data;
-        const title = string(source.name);
+        const title = displayText(source.name);
         if (!title) return [];
         const epg = object(source.epg);
         return [
@@ -212,7 +225,7 @@ function channels(response: WireObject, filtered = false): ChannelCatalogue {
     groups: list(response.groups).flatMap((item) => {
       const parsed = itemSchema.safeParse(item);
       const title =
-        parsed.success && string(parsed.data.name ?? parsed.data.title);
+        parsed.success && displayText(parsed.data.name ?? parsed.data.title);
       return parsed.success && title ? [{ id: parsed.data.id, title }] : [];
     }),
   };
@@ -226,7 +239,7 @@ function content(raw: unknown): Content[] {
   if (!title) return [];
   const runtime = number(source.time);
   return [
-    {
+    normalizeRodnoeContentText({
       id: source.id,
       kind: kinds[String(source.type)] ?? "other",
       title,
@@ -236,7 +249,7 @@ function content(raw: unknown): Content[] {
       runtimeSeconds: runtime && runtime > 0 ? runtime : undefined,
       genre: string(source.genre),
       protected: flag(source.protected),
-    },
+    }),
   ];
 }
 

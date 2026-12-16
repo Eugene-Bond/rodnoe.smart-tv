@@ -31,7 +31,10 @@ import {
   type Credentials,
   type Provider,
 } from "../../../packages/provider-core";
-import { createRodnoeProvider } from "../../../packages/provider-rodnoe";
+import {
+  createRodnoeProvider,
+  normalizeRodnoeContentText,
+} from "../../../packages/provider-rodnoe";
 import {
   createMockProvider,
   DEMO_ACCOUNT,
@@ -445,7 +448,14 @@ function App() {
   const overlay = overlays[overlays.length - 1]?.overlay;
   const focus = useApp((state) => state.focus);
   useEffect(() => {
-    if (account) useApp.getState().loadLibrary(provider.id, account);
+    if (account)
+      useApp
+        .getState()
+        .loadLibrary(
+          provider.id,
+          account,
+          demo ? undefined : normalizeRodnoeContentText,
+        );
   }, [account]);
   useEffect(() => {
     if (account) {

@@ -50,7 +50,7 @@ describe("documented Client API", () => {
           {
             id: 8,
             type: "4",
-            title: "Episode",
+            title: String.raw`L'histoire de \"l'autre\" (A\B)`,
             pic: "http://core.rodnoe.tv/img/movies/fixture.jpg",
           },
           { id: 7 },
@@ -69,7 +69,7 @@ describe("documented Client API", () => {
       {
         id: "8",
         kind: "episode",
-        title: "Episode",
+        title: `L'histoire de "l'autre" (A\\B)`,
         image: "https://core.rodnoe.tv/img/movies/fixture.jpg",
       },
     ]);
@@ -256,7 +256,7 @@ describe("documented Client API", () => {
                 {
                   begin: "1761442200",
                   end: "1761445800",
-                  title: "Late broadcast",
+                  title: String.raw`Late \"broadcast\"`,
                   has_archive: 1,
                 },
               ],
@@ -273,7 +273,12 @@ describe("documented Client API", () => {
       start,
       end: start + HOUR,
     });
-    expect(program).toMatchObject({ start, end: start + HOUR, archive: true });
+    expect(program).toMatchObject({
+      start,
+      end: start + HOUR,
+      title: 'Late "broadcast"',
+      archive: true,
+    });
     expect(programProgress(program!, start + HOUR / 2)).toBe(0.5);
     expect(() =>
       formatTime(program!.start, "en", "Europe/Berlin"),

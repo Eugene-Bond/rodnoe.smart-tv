@@ -18,6 +18,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
   type CSSProperties,
@@ -47,6 +48,7 @@ export function focusElement(id: string, fallback?: string) {
 }
 
 export const FocusScope = createContext(true);
+const ButtonFocus = createContext(false);
 
 function revealFocus(element: HTMLElement) {
   element.scrollIntoView({ block: "nearest", inline: "nearest" });
@@ -119,8 +121,50 @@ export function FocusButton({
       }}
       onClick={onClick}
     >
-      {children}
+      <ButtonFocus.Provider value={enabled && focused}>
+        {children}
+      </ButtonFocus.Provider>
     </button>
+  );
+}
+
+export function FocusTitle({ children }: { children: string }) {
+  const focused = useContext(ButtonFocus);
+  const viewportRef = useRef<HTMLSpanElement>(null);
+  const textRef = useRef<HTMLSpanElement>(null);
+
+  useEffect(() => {
+    const viewport = viewportRef.current;
+    const title = textRef.current;
+    if (!focused || !viewport || !title) return;
+
+    const measure = () => {
+      const width = viewport.clientWidth;
+      const overflow = title.offsetWidth - width;
+      viewport.toggleAttribute("data-overflow", width > 0 && overflow > 0);
+      if (overflow > 0) {
+        viewport.style.setProperty("--title-offset", `${-overflow}px`);
+        // The middle 80% of each pass moves at about 40 pixels per second.
+        viewport.style.setProperty(
+          "--title-duration",
+          `${Math.max(2.5, overflow / 32)}s`,
+        );
+      }
+    };
+
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(viewport);
+    return () => {
+      observer.disconnect();
+      viewport.removeAttribute("data-overflow");
+    };
+  }, [children, focused]);
+
+  return (
+    <span ref={viewportRef} className={styles.focusTitle}>
+      <span ref={textRef}>{children}</span>
+    </span>
   );
 }
 
@@ -368,7 +412,9 @@ export function ContentCard({
           <ProgressBar value={progress} className={styles.cardProgress} />
         )}
       </div>
-      <strong>{item.title}</strong>
+      <strong>
+        <FocusTitle>{item.title}</FocusTitle>
+      </strong>
       {(item.genre || item.year) && (
         <small>{[item.genre, item.year].filter(Boolean).join(" · ")}</small>
       )}
@@ -423,7 +469,9 @@ export function ChannelCard({
           {String(channel.number).padStart(2, "0")}
         </span>
         {channel.fixtureArt !== undefined && (
-          <strong className={styles.channelName}>{channel.title}</strong>
+          <strong className={styles.channelName}>
+            <FocusTitle>{channel.title}</FocusTitle>
+          </strong>
         )}
         <span className={styles.channelPlay}>
           {channel.protected ? (
@@ -439,18 +487,17 @@ export function ChannelCard({
           />
         )}
       </div>
-      <strong>{current?.title ?? channel.title}</strong>
+      <strong>
+        <FocusTitle>{current?.title ?? channel.title}</FocusTitle>
+      </strong>
       <small>
-        {current ? (
-          <>
-            {channel.title}
-            {left !== undefined && ` · ${t("minutesLeft", { minutes: left })}`}
-          </>
-        ) : channel.next ? (
-          `${t("next")} · ${channel.next.title}`
-        ) : (
-          channel.title
-        )}
+        <FocusTitle>
+          {left !== undefined
+            ? `${channel.title} · ${t("minutesLeft", { minutes: left })}`
+            : channel.next
+              ? `${t("next")} · ${channel.next.title}`
+              : channel.title}
+        </FocusTitle>
       </small>
     </FocusButton>
   );

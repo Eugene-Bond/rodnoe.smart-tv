@@ -44,6 +44,7 @@ import {
   cx,
   FocusButton,
   focusElement,
+  FocusTitle,
   LanguagePicker,
   ProgressBar,
   Row,
@@ -757,7 +758,9 @@ export function Guide({ provider }: { provider: Provider }) {
                     <ChannelLogo channel={channel} />
                     <span>
                       <small>{String(channel.number).padStart(2, "0")}</small>
-                      <strong>{channel.title}</strong>
+                      <strong>
+                        <FocusTitle>{channel.title}</FocusTitle>
+                      </strong>
                     </span>
                   </FocusButton>
                   {entries.length ? (
@@ -802,7 +805,9 @@ export function Guide({ provider }: { provider: Provider }) {
                               {formatTime(program.start, i18n.language)}
                               {live ? ` · ${t("liveNow")}` : ""}
                             </small>
-                            <strong>{program.title}</strong>
+                            <strong>
+                              <FocusTitle>{program.title}</FocusTitle>
+                            </strong>
                           </FocusButton>
                         );
                       })}
@@ -918,7 +923,7 @@ export function Archive({ provider }: { provider: Provider }) {
                 onClick={() => setSelectedId(channel.id)}
               >
                 <ChannelLogo channel={channel} />
-                <span>{channel.title}</span>
+                <FocusTitle>{channel.title}</FocusTitle>
               </FocusButton>
             ))}
           </div>
