@@ -10,7 +10,7 @@ The Rodnoe.TV endpoint allowed the local browser test origin through CORS and ac
 
 The shared interface supports English, Russian, Ukrainian, and German. The selected language is saved on the device. Provider content keeps its original titles and descriptions. Browser tests cover the new languages. Physical TV checks remain for remote selection and label fit in Ukrainian and German.
 
-Long programme and card titles scroll while focused. Browser tests cover D-pad focus, title scrolling, and reduced motion. Verify readability and scrolling speed on physical TV builds.
+Long titles begin scrolling 400 ms after a card gains focus. Browser tests check the start and end of scrolling in Movies and Search, focus changes, and reduced motion. Verify readability and scrolling speed on Fire TV with the remote.
 
 Live TV, the TV Guide, catalogue grids, and Search append results when focus reaches the last row. Horizontal channel search results append when focus reaches the last card. Focus stays on the current channel, programme, or title while the new batch loads. Browser tests cover these paths. Live TV pagination was verified on Fire TV. Physical remote verification of the other views is pending.
 

@@ -566,19 +566,31 @@
   white-space: nowrap;
 }
 
-@media (prefers-reduced-motion: no-preference) {
-  .focusable[data-focused]:focus .focusTitle[data-overflow] {
-    text-overflow: clip;
+.focusable[data-focused] .focusTitle {
+  text-overflow: clip;
+}
+.focusable[data-focused] .focusTitle > span {
+  display: block;
+  width: max-content;
+}
+.focusable[data-focused] .focusTitle[data-overflow] > span {
+  animation: scrollTitle var(--title-duration) linear 400ms infinite alternate;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .focusable[data-focused] .focusTitle {
+    text-overflow: ellipsis;
   }
-  .focusable[data-focused]:focus .focusTitle[data-overflow] > span {
-    display: inline-block;
-    animation: scrollTitle var(--title-duration) linear infinite alternate;
+  .focusable[data-focused] .focusTitle > span {
+    display: inline;
+  }
+  .focusable[data-focused] .focusTitle[data-overflow] > span {
+    animation: none;
   }
 }
 
 @keyframes scrollTitle {
-  from,
-  10% {
+  from {
     transform: translateX(0);
   }
   90%,

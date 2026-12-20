@@ -1,4 +1,4 @@
-import { test, expect } from "@playwright/test";
+import { test, expect, type Page } from "@playwright/test";
 
 const frontend = "http://127.0.0.1:4174";
 const endpoint = "https://core.rodnoe.tv/iptv/api/v1/json/";
@@ -6,14 +6,13 @@ const fixtureLogo =
   "https://xlink.ws/iptv/core/img/ico/tv/middle/fixture-tv.png";
 const programme =
   'National Cup. "Northbridge United" vs. "Westport Athletic" · Round of 16';
+const movieTitle =
+  "За горизонтом. Путешествие к далёким островам Тихого океана в поисках затерянного города";
 
-test("the subscriber build calls the official API directly and displays programme titles", async ({
-  context,
-  page,
-}) => {
+async function openSubscriberHome(page: Page) {
   const commands: string[] = [];
   let insecureStreamRequested = false;
-  await context.route("**/*", async (route) => {
+  await page.context().route("**/*", async (route) => {
     const request = route.request();
     const url = request.url();
     if (url.startsWith(`${frontend}/`)) {
@@ -52,9 +51,13 @@ test("the subscriber build calls the official API directly and displays programm
     const response: Record<string, unknown> = {
       get_account_info: { account: { name: "Test subscription" } },
       get_list_movie: {
-        count: 1,
-        groups: [{ id: "movie-1", title: "Subscriber movie", type: "1" }],
+        count: 2,
+        groups: [
+          { id: "movie-1", title: "Subscriber movie", type: "1" },
+          { id: "movie-2", title: movieTitle, type: "1" },
+        ],
       },
+      get_genre_movie: { groups: [] },
       get_channels_tv: {
         icons: {
           middle: "http://xlink.ws/iptv/core/img/ico/tv/middle/%ICON%.png",
@@ -93,6 +96,13 @@ test("the subscriber build calls the official API directly and displays programm
   await expect(
     page.getByRole("heading", { name: "Subscriber movie" }),
   ).toBeVisible();
+  return { commands, insecureStreamRequested: () => insecureStreamRequested };
+}
+
+test("the subscriber build calls the official API directly and displays programme titles", async ({
+  page,
+}) => {
+  const { commands, insecureStreamRequested } = await openSubscriberHome(page);
   const channel = page.getByRole("button", { name: "Watch Fixture TV" });
   await channel.scrollIntoViewIfNeeded();
   const logo = channel.locator("img");
@@ -150,7 +160,42 @@ test("the subscriber build calls the official API directly and displays programm
     "Rodnoe.TV supplied an HTTP-only stream for this title.",
   );
   expect(commands).toContain("get_url_movie");
-  expect(insecureStreamRequested).toBe(false);
+  expect(insecureStreamRequested()).toBe(false);
+});
+
+test("long movie titles scroll promptly and reveal the ending in Movies and Search", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 806, height: 454 });
+  await openSubscriberHome(page);
+  const nav = page.getByRole("complementary");
+  for (const section of ["Movies", "Search"]) {
+    await nav.getByRole("button", { name: section, exact: true }).click();
+    if (section === "Search")
+      await page.getByRole("searchbox").fill("горизонтом");
+    const short = page.getByRole("button", { name: "Subscriber movie" });
+    const long = page.getByRole("button", { name: movieTitle });
+    const title = long.getByText(movieTitle, { exact: true });
+    await short.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect(long).toBeFocused();
+    await expect(title).toHaveCSS("animation-name", /scrollTitle/);
+    const travel = await title.evaluate((text) => {
+      const animation = text.getAnimations()[0]!;
+      animation.pause();
+      const box = text.parentElement!.getBoundingClientRect();
+      animation.currentTime = 900;
+      const start = box.left - text.getBoundingClientRect().left;
+      const { delay = 0, duration } = animation.effect!.getComputedTiming();
+      animation.currentTime = delay + Number(duration);
+      return { start, end: text.getBoundingClientRect().right - box.right };
+    });
+    expect(travel.start).toBeGreaterThan(5);
+    expect(Math.abs(travel.end)).toBeLessThan(1.1);
+    await page.keyboard.press("ArrowLeft");
+    await expect(short).toBeFocused();
+    await expect(title).toHaveCSS("transform", "none");
+  }
 });
 
 test("a slow catalogue page retains focus and requests the next page once", async ({

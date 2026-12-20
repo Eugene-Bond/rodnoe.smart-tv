@@ -18,6 +18,7 @@ import {
   createContext,
   useContext,
   useEffect,
+  useLayoutEffect,
   useRef,
   useState,
   type ButtonHTMLAttributes,
@@ -133,28 +134,29 @@ export function FocusTitle({ children }: { children: string }) {
   const viewportRef = useRef<HTMLSpanElement>(null);
   const textRef = useRef<HTMLSpanElement>(null);
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const viewport = viewportRef.current;
     const title = textRef.current;
     if (!focused || !viewport || !title) return;
 
     const measure = () => {
       const width = viewport.clientWidth;
-      const overflow = title.offsetWidth - width;
-      viewport.toggleAttribute("data-overflow", width > 0 && overflow > 0);
-      if (overflow > 0) {
-        viewport.style.setProperty("--title-offset", `${-overflow}px`);
-        // The middle 80% of each pass moves at about 40 pixels per second.
-        viewport.style.setProperty(
-          "--title-duration",
-          `${Math.max(2.5, overflow / 32)}s`,
-        );
-      }
+      const overflow = title.scrollWidth - width;
+      const scroll = width > 0 && overflow > 0;
+      viewport.toggleAttribute("data-overflow", scroll);
+      if (!scroll) return;
+      viewport.style.setProperty("--title-offset", `${-overflow}px`);
+      // Travel at about 40 px/s with a short hold at the end of each title.
+      viewport.style.setProperty(
+        "--title-duration",
+        `${Math.max(1.5, overflow / 36)}s`,
+      );
     };
 
     measure();
     const observer = new ResizeObserver(measure);
     observer.observe(viewport);
+    observer.observe(title);
     return () => {
       observer.disconnect();
       viewport.removeAttribute("data-overflow");
